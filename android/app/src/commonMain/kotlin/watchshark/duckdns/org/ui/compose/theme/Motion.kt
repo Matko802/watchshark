@@ -17,18 +17,18 @@ import androidx.compose.animation.slideOutVertically
 
 object AppMotion {
     val fastSpatial = spring<Float>(
-        dampingRatio = Spring.DampingRatioMediumBouncy,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = 0.6f,
+        stiffness = 800f,
     )
     val defaultSpatial = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
+        dampingRatio = 0.8f,
+        stiffness = 380f,
     )
 
 
     val pressSpring = spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium,
+        dampingRatio = 0.6f,
+        stiffness = 800f,
     )
 
     fun fadeFast() = fadeIn(tween(150, easing = FastOutSlowInEasing))

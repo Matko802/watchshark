@@ -1,4 +1,4 @@
-watchshark.duckdns.org {
+watchshark.matko.dpdns.org {
 	reverse_proxy watchshark:3000
 	request_body {
 		max_size 4200M

@@ -21,24 +21,24 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonNull
 import watchshark.duckdns.org.ui.Uikit
 
-class ApiService(
-    private val base: String = Uikit.baseUrl.trimEnd('/') + "/",
-) {
+class ApiService {
     private suspend inline fun <reified T> tx(
         method: HttpMethod,
         path: String,
         body: JsonElement? = null,
         q: Map<String, String?> = emptyMap(),
     ): T {
-        val text = ApiClient.client.request(base + path) {
-            this.method = method
-            q.forEach { (k, v) -> if (v != null) parameter(k, v) }
-            ApiClient.authCookie()?.let { header(HttpHeaders.Cookie, it) }
-            if (body != null) {
-                setBody(body)
-                contentType(ContentType.Application.Json)
-            }
-        }.bodyAsText()
+        val text = ApiClient.withServerFallback { base ->
+            ApiClient.client.request("$base/${path.trimStart('/')}") {
+                this.method = method
+                q.forEach { (k, v) -> if (v != null) parameter(k, v) }
+                ApiClient.authCookie()?.let { header(HttpHeaders.Cookie, it) }
+                if (body != null) {
+                    setBody(body)
+                    contentType(ContentType.Application.Json)
+                }
+            }.bodyAsText()
+        }
         return ApiClient.json.decodeFromString(text)
     }
 
@@ -77,22 +77,22 @@ class ApiService(
         return ApiClient.json.decodeFromString(text)
     }
 
-    suspend fun login(b: Map<String, String>): JsonObject {
-        val resp = ApiClient.client.post(base + "api/auth/login") {
+    suspend fun login(b: Map<String, String>): JsonObject = ApiClient.withServerFallback { base ->
+        val resp = ApiClient.client.post("$base/api/auth/login") {
             setBody(bodyObj(b))
             contentType(ContentType.Application.Json)
         }
         captureSession(resp)
-        return jsonOf(resp)
+        jsonOf(resp)
     }
 
-    suspend fun signup(b: Map<String, String>): JsonObject {
-        val resp = ApiClient.client.post(base + "api/auth/signup") {
+    suspend fun signup(b: Map<String, String>): JsonObject = ApiClient.withServerFallback { base ->
+        val resp = ApiClient.client.post("$base/api/auth/signup") {
             setBody(bodyObj(b))
             contentType(ContentType.Application.Json)
         }
         captureSession(resp)
-        return jsonOf(resp)
+        jsonOf(resp)
     }
 
     suspend fun logout(): JsonObject {
@@ -146,19 +146,23 @@ class ApiService(
             append("description", desc)
             append("kind", kind)
         }
-        val text = ApiClient.client.post(base + "api/videos/$id/edit") {
-            header(HttpHeaders.Cookie, ApiClient.authCookie() ?: "")
-            setBody(MultiPartFormDataContent(parts))
-        }.bodyAsText()
+        val text = ApiClient.withServerFallback { base ->
+            ApiClient.client.post("$base/api/videos/$id/edit") {
+                header(HttpHeaders.Cookie, ApiClient.authCookie() ?: "")
+                setBody(MultiPartFormDataContent(parts))
+            }.bodyAsText()
+        }
         return ApiClient.json.decodeFromString(text)
     }
 
     suspend fun deleteVideo(id: Long, b: Map<String, String>): JsonObject {
-        val text = ApiClient.client.delete(base + "api/videos/$id") {
-            header(HttpHeaders.Cookie, ApiClient.authCookie() ?: "")
-            setBody(bodyObj(b))
-            contentType(ContentType.Application.Json)
-        }.bodyAsText()
+        val text = ApiClient.withServerFallback { base ->
+            ApiClient.client.delete("$base/api/videos/$id") {
+                header(HttpHeaders.Cookie, ApiClient.authCookie() ?: "")
+                setBody(bodyObj(b))
+                contentType(ContentType.Application.Json)
+            }.bodyAsText()
+        }
         return ApiClient.json.decodeFromString(text)
     }
 

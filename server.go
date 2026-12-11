@@ -3240,7 +3240,7 @@ func main() {
 	maxBytes = envULL("MAX_UPLOAD_MB", 4096) * 1024 * 1024
 	quotaBytes = envULL("QUOTA_GB", 50) * 1024 * 1024 * 1024
 	adminUser = strings.ToLower(envOr("ADMIN_USER", ""))
-	appURL = envOr("APP_URL", "https://watchshark.duckdns.org")
+	appURL = envOr("APP_URL", "https://watchshark.matko.dpdns.org")
 	smtpHost = envOr("SMTP_HOST", "")
 	smtpPort = envOr("SMTP_PORT", "587")
 	smtpUser = envOr("SMTP_USER", "")

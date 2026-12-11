@@ -7,6 +7,7 @@ expect abstract class Context
 expect object Uikit {
     val ctx: Context
     val baseUrl: String
+    val fallbackBaseUrl: String
     fun nowSec(): Long
     fun monoMs(): Long
     fun localOffsetSec(epochSec: Long): Int

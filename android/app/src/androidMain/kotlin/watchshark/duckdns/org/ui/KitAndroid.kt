@@ -25,6 +25,13 @@ actual object Uikit {
         get() = try {
             watchshark.duckdns.org.BuildConfig.APP_URL
         } catch (_: Exception) {
+            "https://watchshark.matko.dpdns.org"
+        }
+
+    actual val fallbackBaseUrl: String
+        get() = try {
+            watchshark.duckdns.org.BuildConfig.FALLBACK_URL
+        } catch (_: Exception) {
             "https://watchshark.duckdns.org"
         }
 

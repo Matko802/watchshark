@@ -1,11 +1,16 @@
 package watchshark.duckdns.org.data
 
 import io.ktor.client.HttpClient
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,8 +22,75 @@ import watchshark.duckdns.org.ui.Context
 import watchshark.duckdns.org.ui.Uikit
 
 object ApiClient {
+    private const val ACTIVE_BASE_KEY = "api_active_base"
+
+    private var activeBaseOverride: String? = null
+
+    val primaryBaseUrl: String
+        get() = Uikit.baseUrl.trimEnd('/')
+
+    val fallbackBaseUrl: String
+        get() = Uikit.fallbackBaseUrl.trimEnd('/')
+
     val BASE_URL: String
-        get() = Uikit.baseUrl
+        get() = activeBase
+
+    private val activeBase: String
+        get() {
+            activeBaseOverride?.let { return it }
+            val saved = Uikit.prefGet(ACTIVE_BASE_KEY)?.trimEnd('/')
+            val chosen = if (saved != null && saved in listOf(primaryBaseUrl, fallbackBaseUrl)) {
+                saved
+            } else {
+                primaryBaseUrl
+            }
+            activeBaseOverride = chosen
+            return chosen
+        }
+
+    private fun setActiveBase(base: String) {
+        val normalized = base.trimEnd('/')
+        activeBaseOverride = normalized
+        Uikit.prefSet(ACTIVE_BASE_KEY, normalized)
+    }
+
+    private fun isConnectivityError(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            when (current) {
+                is HttpRequestTimeoutException,
+                is ConnectTimeoutException,
+                is SocketTimeoutException,
+                is IOException,
+                -> return true
+            }
+            val next = current.cause
+            current = if (next === current) null else next
+        }
+        return false
+    }
+
+    suspend fun <T> withServerFallback(block: suspend (base: String) -> T): T {
+        val first = activeBase
+        val second = if (first == fallbackBaseUrl) primaryBaseUrl else fallbackBaseUrl
+        try {
+            return block(first)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (second == first || !isConnectivityError(e)) throw e
+        }
+        try {
+            val result = block(second)
+            setActiveBase(second)
+            return result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isConnectivityError(e)) setActiveBase(primaryBaseUrl)
+            throw e
+        }
+    }
 
     val json: Json = Json {
         ignoreUnknownKeys = true

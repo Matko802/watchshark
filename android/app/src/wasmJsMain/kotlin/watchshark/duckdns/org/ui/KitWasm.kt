@@ -19,8 +19,15 @@ actual object Uikit {
 
     actual val baseUrl: String
         get() = try {
-            window.location.origin.ifEmpty { "https://watchshark.duckdns.org" }
+            window.location.origin.ifEmpty { "https://watchshark.matko.dpdns.org" }
         } catch (_: Exception) {
+            "https://watchshark.matko.dpdns.org"
+        }
+
+    actual val fallbackBaseUrl: String
+        get() = if (baseUrl.trimEnd('/') == "https://watchshark.duckdns.org") {
+            "https://watchshark.matko.dpdns.org"
+        } else {
             "https://watchshark.duckdns.org"
         }
 

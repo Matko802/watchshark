@@ -59,4 +59,15 @@ The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 ## Configuration
 
 The server URL is baked in at build time via `APP_URL` in
-`app/build.gradle.kts` (default `https://watchshark.duckdns.org`).
+`app/build.gradle.kts` (default `https://watchshark.matko.dpdns.org`). If the
+primary host is unreachable, the shared KMP client retries
+`https://watchshark.duckdns.org` and remembers the working host. The web
+(Wasm) target uses the page origin first and falls back to the other domain.
+
+The UI uses the shared Metrolist-inspired Material 3 design system in
+`commonMain`: large expressive shapes, Google Sans Flex headings, and the
+Metrolist spacing scale. Theme colours continue to follow Android Material You
+when dynamic colour is available, with matching light, dark and AMOLED
+palettes on every platform. Google Sans Flex is bundled under the SIL Open
+Font License; the licence ships in
+`app/src/commonMain/composeResources/files/licenses/`.

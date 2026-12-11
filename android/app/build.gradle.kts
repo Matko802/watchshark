@@ -80,7 +80,8 @@ android {
         targetSdk = 35
         versionCode = 10928
         versionName = "1.9.28"
-        buildConfigField("String", "APP_URL", "\"https://watchshark.duckdns.org\"")
+        buildConfigField("String", "APP_URL", "\"https://watchshark.matko.dpdns.org\"")
+        buildConfigField("String", "FALLBACK_URL", "\"https://watchshark.duckdns.org\"")
     }
 
     signingConfigs {

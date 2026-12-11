@@ -52,7 +52,7 @@ fun VideoCard(
         label = "cardPress",
     )
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = modifier
             .fillMaxWidth()

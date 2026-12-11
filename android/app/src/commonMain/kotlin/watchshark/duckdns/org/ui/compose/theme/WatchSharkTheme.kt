@@ -11,74 +11,40 @@ import watchshark.duckdns.org.ui.Uikit
 
 expect fun dynamicSchemeOrNull(darkTheme: Boolean): ColorScheme?
 
-
-private val FallbackDark = darkColorScheme(
-    primary = Color.White,
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF222222),
-    onPrimaryContainer = Color.White,
-    secondary = Color(0xFFA8A8A8),
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF2B2B2B),
-    onSecondaryContainer = Color.White,
-    tertiary = Color(0xFFDDDDDD),
-    surface = Color.Black,
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF141414),
-    onSurfaceVariant = Color(0xFFA8A8A8),
-    surfaceContainerHighest = Color(0xFF1D1D1D),
-    outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0xFF3D3D3D),
-    error = Color(0xFFF2B8B5),
-)
-
+private val FallbackDark = darkColorScheme()
 
 private val AmoledDark = darkColorScheme(
-    primary = Color.White,
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF2E2E2E),
-    onPrimaryContainer = Color.White,
-    secondary = Color(0xFFA8A8A8),
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF2E2E2E),
-    onSecondaryContainer = Color.White,
-    tertiary = Color(0xFFDDDDDD),
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = Color(0xFF633B48),
+    onTertiaryContainer = Color(0xFFFFD8E4),
     surface = Color.Black,
-    onSurface = Color.White,
+    onSurface = Color(0xFFE6E1E5),
+    surfaceDim = Color.Black,
+    surfaceBright = Color.Black,
     surfaceVariant = Color.Black,
-    onSurfaceVariant = Color(0xFFA8A8A8),
+    onSurfaceVariant = Color(0xFFCAC4D0),
     surfaceContainerLowest = Color.Black,
     surfaceContainerLow = Color.Black,
     surfaceContainer = Color(0xFF0D0D0D),
     surfaceContainerHigh = Color(0xFF141414),
     surfaceContainerHighest = Color(0xFF1C1C1C),
-    outline = Color(0xFF5A5A5A),
-    outlineVariant = Color(0xFF3D3D3D),
+    outline = Color(0xFF938F99),
+    outlineVariant = Color(0xFF49454F),
     error = Color(0xFFF2B8B5),
 )
 
+private val FallbackLight = lightColorScheme()
 
-private val FallbackLight = lightColorScheme(
-    primary = Color(0xFF0F0F0F),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7E7E7),
-    onPrimaryContainer = Color(0xFF0F0F0F),
-    secondary = Color(0xFF606060),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7E7E7),
-    onSecondaryContainer = Color(0xFF0F0F0F),
-    tertiary = Color(0xFF404040),
-    surface = Color.White,
-    onSurface = Color(0xFF0F0F0F),
-    surfaceVariant = Color(0xFFF0F0F0),
-    onSurfaceVariant = Color(0xFF606060),
-    surfaceContainerHighest = Color(0xFFE9E9E9),
-    outline = Color(0xFF737373),
-    outlineVariant = Color(0xFFD9D9D9),
-    error = Color(0xFFB3261E),
-)
-
-
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WatchSharkTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -90,18 +56,22 @@ fun WatchSharkTheme(
     val colorScheme = when {
         darkTheme && amoled && useDynamic -> {
             val base = dynamicSchemeOrNull(true)
-            if (base == null) AmoledDark
-            else base.copy(
-                background = Color.Black,
-                surface = Color.Black,
-                surfaceDim = Color.Black,
-                surfaceVariant = Color.Black,
-                surfaceContainerLowest = Color.Black,
-                surfaceContainerLow = Color.Black,
-                surfaceContainer = Color(0xFF0D0D0D),
-                surfaceContainerHigh = Color(0xFF141414),
-                surfaceContainerHighest = Color(0xFF1C1C1C),
-            )
+            if (base == null) {
+                AmoledDark
+            } else {
+                base.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                    surfaceDim = Color.Black,
+                    surfaceBright = Color.Black,
+                    surfaceVariant = Color.Black,
+                    surfaceContainerLowest = Color.Black,
+                    surfaceContainerLow = Color.Black,
+                    surfaceContainer = Color(0xFF0D0D0D),
+                    surfaceContainerHigh = Color(0xFF141414),
+                    surfaceContainerHighest = Color(0xFF1C1C1C),
+                )
+            }
         }
         darkTheme && amoled -> AmoledDark
         useDynamic -> dynamicSchemeOrNull(darkTheme) ?: if (darkTheme) FallbackDark else FallbackLight
@@ -110,8 +80,8 @@ fun WatchSharkTheme(
     }
     MaterialTheme(
         colorScheme = colorScheme,
-
-
+        shapes = MetrolistShapes,
+        typography = metrolistTypography(),
         content = content,
     )
 }

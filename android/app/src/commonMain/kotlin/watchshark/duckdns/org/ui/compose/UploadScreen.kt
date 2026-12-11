@@ -57,6 +57,18 @@ import watchshark.duckdns.org.data.UploadResult
 import watchshark.duckdns.org.ui.apiErrorMessage
 import watchshark.duckdns.org.ui.compose.theme.AppMotion
 
+private fun formatUploadSize(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    val gb = mb >= 1024.0
+    val value = if (gb) mb / 1024.0 else mb
+    val whole = value.toLong()
+    val digits = if (gb) 2 else 1
+    val scale = if (gb) 100L else 10L
+    val fraction = ((value - whole) * scale).toLong().coerceIn(0L, scale - 1L)
+    val unit = if (gb) "GB" else "MB"
+    return "$whole.${fraction.toString().padStart(digits, '0')} $unit"
+}
+
 @Composable
 fun UploadScreen(
     kind0: String = "video",
@@ -115,17 +127,19 @@ fun UploadScreen(
         msg = ""
         job = scope.launch {
             try {
-                val result = UploadKit.upload(
-                    UploadRequest(
-                        url = ApiClient.BASE_URL.trimEnd('/') + "/api/videos",
-                        title = title.trim(),
-                        description = desc,
-                        kind = kind,
-                        file = f,
-                        thumb = thumb,
-                    ),
-                ) { p ->
-                    progress = p
+                val result = ApiClient.withServerFallback { base ->
+                    UploadKit.upload(
+                        UploadRequest(
+                            url = "$base/api/videos",
+                            title = title.trim(),
+                            description = desc,
+                            kind = kind,
+                            file = f,
+                            thumb = thumb,
+                        ),
+                    ) { p ->
+                        progress = p
+                    }
                 }
                 when (result) {
                     is UploadResult.Success -> {
@@ -200,10 +214,9 @@ fun UploadScreen(
         ) {
             Text(file?.name ?: "Choose video file")
         }
-        if (file != null) {
-            val picked = file
-            val mb = picked.size / (1024.0 * 1024.0)
-            val sizeText = if (mb >= 1024.0) "%.2f GB".format(mb / 1024.0) else "%.1f MB".format(mb)
+        val picked = file
+        if (picked != null) {
+            val sizeText = formatUploadSize(picked.size)
             Surface(
                 shape = RoundedCornerShape(50),
                 color = if (willCompress) Color(0xFFFFB400).copy(alpha = 0.16f)

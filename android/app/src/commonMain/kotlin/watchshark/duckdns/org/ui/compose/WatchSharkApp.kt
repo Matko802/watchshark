@@ -371,7 +371,7 @@ fun WatchSharkApp(
                             shadowElevation = 8.dp,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
-                            val selectedTabColor = MaterialTheme.colorScheme.onSurface
+                            val selectedTabColor = MaterialTheme.colorScheme.onSecondaryContainer
                             val idleTabColor =
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             Column(
@@ -422,7 +422,7 @@ fun WatchSharkApp(
                                         .clip(CircleShape)
                                         .border(
                                             1.5.dp,
-                                            MaterialTheme.colorScheme.outline,
+                                            MaterialTheme.colorScheme.primary,
                                             CircleShape,
                                         )
                                         .clickable(
@@ -435,7 +435,7 @@ fun WatchSharkApp(
                                     Icon(
                                         painterResource(Res.drawable.ic_add),
                                         contentDescription = "Create",
-                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(24.dp),
                                     )
                                 }
@@ -606,7 +606,7 @@ fun WatchSharkApp(
                                             ),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        val selectedTabColor = MaterialTheme.colorScheme.onSurface
+                                        val selectedTabColor = MaterialTheme.colorScheme.onSecondaryContainer
                                         val idleTabColor =
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         PillTab(
@@ -655,7 +655,7 @@ fun WatchSharkApp(
                                                 .clip(CircleShape)
                                                 .border(
                                                     1.5.dp,
-                                                    MaterialTheme.colorScheme.outline,
+                                                    MaterialTheme.colorScheme.primary,
                                                     CircleShape,
                                                 )
                                                 .clickable(
@@ -668,7 +668,7 @@ fun WatchSharkApp(
                                             Icon(
                                                 painterResource(Res.drawable.ic_add),
                                                 contentDescription = "Create",
-                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(24.dp),
                                             )
                                         }
