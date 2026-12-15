@@ -1,9 +1,11 @@
 package watchshark.duckdns.org.ui.compose
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -41,11 +44,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import watchshark.duckdns.org.ui.PlatformLocal
+import watchshark.duckdns.org.ui.BackHandlerCompat
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import coil3.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.launch
@@ -118,6 +123,21 @@ fun SettingsScreen(
             sub.popBackStack()
         } catch (_: Exception) {
         }
+    }
+
+    val subEntry by sub.currentBackStackEntryAsState()
+    val atSettingsRoot = (subEntry?.destination?.route ?: SET_MAIN) == SET_MAIN
+    BackHandlerCompat(enabled = !atSettingsRoot) { back() }
+    DisposableEffect(atSettingsRoot) {
+        AppNavigator.nestedBackHandler = {
+            if (atSettingsRoot) {
+                false
+            } else {
+                back()
+                true
+            }
+        }
+        onDispose { AppNavigator.nestedBackHandler = null }
     }
 
     NavHost(
@@ -451,6 +471,13 @@ private fun SettingsCategoryRow(
     iconRes: DrawableResource,
     onClick: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = AppMotion.pressSpring,
+        label = "settingsRowPress",
+    )
     ListItem(
         headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium) },
         supportingContent = {
@@ -481,15 +508,23 @@ private fun SettingsCategoryRow(
                 painterResource(Res.drawable.ic_arrow_back),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.graphicsLayer { rotationZ = 180f },
+                modifier = Modifier.graphicsLayer {
+                    rotationZ = 180f
+                    alpha = if (pressed) 0.7f else 1f
+                },
             )
         },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        modifier = Modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onClick,
-        ),
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
     )
 }
 

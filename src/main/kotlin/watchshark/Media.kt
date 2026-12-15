@@ -511,29 +511,6 @@ object Media {
         }
     }
 
-    fun writeMsmtprc() {
-        if (Config.smtpHost.isEmpty()) return
-        val content = "defaults\nauth on\ntls on\ntls_starttls on\ntls_trust_file /etc/ssl/certs/ca-certificates.crt\naccount default\nhost ${Config.smtpHost}\nport ${Config.smtpPort}\nfrom ${Config.smtpFrom}\nuser ${Config.smtpUser}\npassword ${Config.smtpPass}\n"
-        try { File("/tmp/msmtprc").writeText(content) } catch (_: Exception) {}
-        try { Runtime.getRuntime().exec(arrayOf("chmod", "600", "/tmp/msmtprc")).waitFor() } catch (_: Exception) {}
-    }
-
-    fun sendMail(to: String, subject: String, body: String) {
-        if (Config.smtpHost.isEmpty()) {
-            println("[mail to=$to subject=$subject]\n$body")
-            return
-        }
-        try {
-            val pb = ProcessBuilder("msmtp", "-C", "/tmp/msmtprc", "--from=${Config.smtpFrom}", "-t")
-            pb.redirectErrorStream(true)
-            val p = pb.start()
-            p.outputStream.bufferedWriter().use {
-                it.write("To: $to\nFrom: ${Config.smtpFrom}\nSubject: $subject\nContent-Type: text/plain; charset=utf-8\n\n$body\n")
-            }
-            p.waitFor(30, TimeUnit.SECONDS)
-        } catch (_: Exception) {}
-    }
-
     fun recoverJobs() {
         data class Row(val id: Long, val author: Long, val fn: String, val kind: String?)
         val rows = mutableListOf<Row>()

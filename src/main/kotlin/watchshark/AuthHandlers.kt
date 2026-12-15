@@ -11,14 +11,9 @@ object AuthHandlers {
             return
         }
         val u = (node.get("username")?.asText() ?: "").trim()
-        val e = (node.get("email")?.asText() ?: "").trim().lowercase()
         val p = node.get("password")?.asText() ?: ""
         if (!Auth.validUsername(u)) {
             HttpUtil.writeErr(ctx, 400, "Username: 3-30 chars, letters/numbers/_")
-            return
-        }
-        if (!Auth.validEmail(e)) {
-            HttpUtil.writeErr(ctx, 400, "Invalid email")
             return
         }
         if (p.length < 6 || p.length > 200) {
@@ -32,50 +27,175 @@ object AuthHandlers {
         }
         var id = 0L
         var conflict = false
-        var cap = false
         synchronized(Db.lock) {
             var nusers = 0L
-            var nmail = 0L
             Db.conn.createStatement().use { st ->
                 st.executeQuery("SELECT COUNT(*) FROM users").use { rs -> if (rs.next()) nusers = rs.getLong(1) }
             }
-            Db.conn.prepareStatement("SELECT COUNT(*) FROM users WHERE lower(email)=?").use { ps ->
-                ps.setString(1, e)
-                ps.executeQuery().use { rs -> if (rs.next()) nmail = rs.getLong(1) }
-            }
-            var role = "user"
-            if (nusers == 0L) role = "admin"
-            if (nmail >= 5) {
-                cap = true
-            } else {
-                try {
-                    Db.conn.prepareStatement("INSERT INTO users (username,email,password_hash,verified,verify_token,role) VALUES (?,?,?,?,?,?)").use { ps ->
-                        ps.setString(1, u)
-                        ps.setString(2, e)
-                        ps.setString(3, hh)
-                        ps.setInt(4, 1)
-                        ps.setNull(5, java.sql.Types.VARCHAR)
-                        ps.setString(6, role)
-                        ps.executeUpdate()
-                    }
-                    id = Db.lastInsertId()
-                } catch (ex: Exception) {
-                    if (ex.message.orEmpty().contains("UNIQUE constraint")) conflict = true
+            val role = if (nusers == 0L) "admin" else "user"
+            try {
+                Db.conn.prepareStatement("INSERT INTO users (username,email,password_hash,verified,verify_token,role) VALUES (?,?,?,?,?,?)").use { ps ->
+                    ps.setString(1, u)
+                    ps.setString(2, "")
+                    ps.setString(3, hh)
+                    ps.setInt(4, 1)
+                    ps.setNull(5, java.sql.Types.VARCHAR)
+                    ps.setString(6, role)
+                    ps.executeUpdate()
                 }
+                id = Db.lastInsertId()
+            } catch (ex: Exception) {
+                if (ex.message.orEmpty().contains("UNIQUE constraint")) conflict = true
             }
-        }
-        if (cap) {
-            HttpUtil.writeErr(ctx, 400, "Max 5 accounts per email")
-            return
         }
         if (conflict || id == 0L) {
-            if (conflict) HttpUtil.writeErr(ctx, 409, "Username or email already taken")
+            if (conflict) HttpUtil.writeErr(ctx, 409, "Username already taken")
             else HttpUtil.writeErr(ctx, 500, "Signup failed")
             return
         }
-        Media.sendMail(e, "Welcome to WatchShark", "Welcome to WatchShark, $u!\n\nYour account is ready — just log in and start watching.\n")
+        val tip = newTotp(id)
+        val uri = Auth.totpUri(u, tip.first)
         HandlersCommon.setAuthCookie(ctx, id, u)
-        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true, "user" to mapOf("id" to id, "username" to u)))
+        HttpUtil.writeJson(
+            ctx, 200, mapOf(
+                "ok" to true,
+                "user" to mapOf("id" to id, "username" to u),
+                "totp_secret" to tip.first,
+                "totp_uri" to uri,
+                "totp_qr" to Auth.qrSvg(uri),
+                "recovery_codes" to tip.second
+            )
+        )
+    }
+
+    private fun newRecoveryCodes(uid: Long): List<String> {
+        val codes = (1..8).map { Auth.recoveryCode() }
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("DELETE FROM recovery_codes WHERE user_id=?").use { ps ->
+                ps.setLong(1, uid)
+                ps.executeUpdate()
+            }
+            for (c in codes) {
+                Db.conn.prepareStatement("INSERT INTO recovery_codes (user_id,code_hash,used) VALUES (?,?,0)").use { ps ->
+                    ps.setLong(1, uid)
+                    ps.setString(2, Auth.recoveryHash(c))
+                    ps.executeUpdate()
+                }
+            }
+        }
+        return codes
+    }
+
+    private fun newTotp(uid: Long): Pair<String, List<String>> {
+        val secret = Auth.totpSecret()
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("UPDATE users SET totp_secret=?,totp_enabled=0 WHERE id=?").use { ps ->
+                ps.setString(1, secret)
+                ps.setLong(2, uid)
+                ps.executeUpdate()
+            }
+        }
+        return Pair(secret, newRecoveryCodes(uid))
+    }
+
+    fun verifySecondFactor(uid: Long, rawCode: String): Boolean {
+        val code = rawCode.trim()
+        if (code.isEmpty()) return false
+        var secret = ""
+        var enabled = 0
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("SELECT totp_secret,totp_enabled FROM users WHERE id=?").use { ps ->
+                ps.setLong(1, uid)
+                ps.executeQuery().use { rs ->
+                    if (rs.next()) {
+                        secret = rs.getString(1) ?: ""
+                        enabled = rs.getInt(2)
+                    }
+                }
+            }
+        }
+        if (enabled != 0 && secret.isNotEmpty() && Auth.verifyTotp(secret, code)) return true
+        if (Auth.normalizeRecovery(code).length != 8) return false
+        val h = Auth.recoveryHash(code)
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("UPDATE recovery_codes SET used=1 WHERE user_id=? AND code_hash=? AND used=0").use { ps ->
+                ps.setLong(1, uid)
+                ps.setString(2, h)
+                return ps.executeUpdate() > 0
+            }
+        }
+    }
+
+    fun totpSetup(ctx: Context, uid: Long) {
+        val node = HandlersCommon.readJson(ctx)
+        var enabled = 0
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("SELECT totp_enabled FROM users WHERE id=?").use { ps ->
+                ps.setLong(1, uid)
+                ps.executeQuery().use { rs -> if (rs.next()) enabled = rs.getInt(1) }
+            }
+        }
+        if (enabled != 0) {
+            val code = node?.get("code")?.asText() ?: ""
+            if (!verifySecondFactor(uid, code)) {
+                HttpUtil.writeErr(ctx, 401, "Invalid authenticator or recovery code")
+                return
+            }
+        }
+        val un = Db.usernameOf(uid) ?: ""
+        val secret = Auth.totpSecret()
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("UPDATE users SET totp_secret=?,totp_enabled=0 WHERE id=?").use { ps ->
+                ps.setString(1, secret)
+                ps.setLong(2, uid)
+                ps.executeUpdate()
+            }
+        }
+        val codes = newRecoveryCodes(uid)
+        val uri = Auth.totpUri(un, secret)
+        HttpUtil.writeJson(
+            ctx, 200, mapOf(
+                "ok" to true,
+                "totp_secret" to secret,
+                "totp_uri" to uri,
+                "totp_qr" to Auth.qrSvg(uri),
+                "recovery_codes" to codes
+            )
+        )
+    }
+
+    fun totpEnable(ctx: Context, uid: Long) {
+        val node = HandlersCommon.readJson(ctx)
+        val code = node?.get("code")?.asText() ?: ""
+        var secret = ""
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("SELECT totp_secret FROM users WHERE id=?").use { ps ->
+                ps.setLong(1, uid)
+                ps.executeQuery().use { rs -> if (rs.next()) secret = rs.getString(1) ?: "" }
+            }
+        }
+        if (secret.isEmpty() || !Auth.verifyTotp(secret, code)) {
+            HttpUtil.writeErr(ctx, 401, "Invalid authenticator code")
+            return
+        }
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("UPDATE users SET totp_enabled=1 WHERE id=?").use { ps ->
+                ps.setLong(1, uid)
+                ps.executeUpdate()
+            }
+        }
+        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
+    }
+
+    fun recoveryRegenerate(ctx: Context, uid: Long) {
+        val node = HandlersCommon.readJson(ctx)
+        val code = node?.get("code")?.asText() ?: ""
+        if (!verifySecondFactor(uid, code)) {
+            HttpUtil.writeErr(ctx, 401, "Invalid authenticator or recovery code")
+            return
+        }
+        val codes = newRecoveryCodes(uid)
+        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true, "recovery_codes" to codes))
     }
 
     fun login(ctx: Context) {
@@ -84,22 +204,24 @@ object AuthHandlers {
             HttpUtil.writeErr(ctx, 400, "Bad request")
             return
         }
-        val l = (node.get("login")?.asText() ?: "").trim().lowercase()
+        val l = (node.get("login")?.asText() ?: node.get("username")?.asText() ?: "").trim().lowercase()
         val pw = node.get("password")?.asText() ?: ""
+        val code = node.get("code")?.asText() ?: ""
         var id = 0L
         var un = ""
         var hh = ""
         var verified = 0
+        var totpOn = 0
         synchronized(Db.lock) {
-            Db.conn.prepareStatement("SELECT id,username,password_hash,verified FROM users WHERE lower(username)=? OR lower(email)=?").use { ps ->
+            Db.conn.prepareStatement("SELECT id,username,password_hash,verified,totp_enabled FROM users WHERE lower(username)=?").use { ps ->
                 ps.setString(1, l)
-                ps.setString(2, l)
                 ps.executeQuery().use { rs ->
                     if (rs.next()) {
                         id = rs.getLong(1)
                         un = rs.getString(2) ?: ""
                         hh = rs.getString(3) ?: ""
                         verified = rs.getInt(4)
+                        totpOn = rs.getInt(5)
                     } else {
                         id = 0
                     }
@@ -107,19 +229,29 @@ object AuthHandlers {
             }
         }
         if (id == 0L || !Auth.pwVerify(pw, hh)) {
-            HttpUtil.writeErr(ctx, 401, "Wrong login or password")
+            HttpUtil.writeErr(ctx, 401, "Wrong username or password")
             return
         }
         if (verified == 0) {
             HttpUtil.writeErr(ctx, 403, "Waiting for admin approval")
             return
         }
+        if (totpOn != 0) {
+            if (code.isBlank()) {
+                HttpUtil.writeJson(ctx, 401, mapOf("error" to "Authenticator code required", "totp_required" to true))
+                return
+            }
+            if (!verifySecondFactor(id, code)) {
+                HttpUtil.writeJson(ctx, 401, mapOf("error" to "Invalid authenticator or recovery code", "totp_required" to true))
+                return
+            }
+        }
         HandlersCommon.setAuthCookie(ctx, id, un)
         val st = Auth.getBanState(id)
         HttpUtil.writeJson(
             ctx, 200, mapOf(
                 "ok" to true,
-                "user" to mapOf("id" to id, "username" to un),
+                "user" to mapOf("id" to id, "username" to un, "totp_enabled" to (totpOn != 0)),
                 "banned" to st.banned, "ban_days_left" to st.daysLeft, "ban_reason" to st.reason,
                 "deleted" to st.deleted, "deleted_reason" to st.delReason
             )
@@ -131,153 +263,47 @@ object AuthHandlers {
         HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
     }
 
-    fun verify(ctx: Context) {
-        val tok = ctx.queryParam("token") ?: ""
-        if (tok.isEmpty()) {
-            HttpUtil.writeErr(ctx, 400, "Missing token")
-            return
-        }
-        var changed = 0
-        synchronized(Db.lock) {
-            Db.conn.prepareStatement("UPDATE users SET verified=1, verify_token=NULL WHERE verify_token=?").use { ps ->
-                ps.setString(1, tok)
-                changed = ps.executeUpdate()
-            }
-        }
-        if (changed == 0) {
-            HttpUtil.writeErr(ctx, 400, "Invalid or expired link")
-            return
-        }
-        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
-    }
-
-    fun resend(ctx: Context) {
-        val node = HandlersCommon.readJson(ctx)
-        if (node == null) {
-            HttpUtil.writeErr(ctx, 400, "Bad request")
-            return
-        }
-        val e = (node.get("email")?.asText() ?: "").trim().lowercase()
-        var id = 0L
-        var vtok = ""
-        synchronized(Db.lock) {
-            Db.conn.prepareStatement("SELECT id FROM users WHERE lower(email)=? AND verified=0").use { ps ->
-                ps.setString(1, e)
-                ps.executeQuery().use { rs -> if (rs.next()) id = rs.getLong(1) }
-            }
-            if (id != 0L) {
-                vtok = Auth.randHex(32)
-                Db.conn.prepareStatement("UPDATE users SET verify_token=? WHERE id=?").use { ps ->
-                    ps.setString(1, vtok)
-                    ps.setLong(2, id)
-                    ps.executeUpdate()
-                }
-            }
-        }
-        if (id != 0L && e.isNotEmpty()) {
-            val link = "${Config.siteBase()}/verify?token=$vtok"
-            Media.sendMail(e, "Confirm your WatchShark account", "Welcome to WatchShark!\n\nConfirm your account by opening this link:\n$link\n")
-        }
-        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
-    }
-
     fun forgot(ctx: Context) {
         val node = HandlersCommon.readJson(ctx)
         if (node == null) {
             HttpUtil.writeErr(ctx, 400, "Bad request")
             return
         }
-        val e = (node.get("email")?.asText() ?: "").trim().lowercase()
-        data class Acc(val id: Long, val name: String, var tok: String = "", var made: Boolean = false)
-        val accs = mutableListOf<Acc>()
-        if (e.isNotEmpty()) {
-            synchronized(Db.lock) {
-                Db.conn.prepareStatement("SELECT id,username FROM users WHERE lower(email)=? LIMIT 5").use { ps ->
-                    ps.setString(1, e)
-                    ps.executeQuery().use { rs ->
-                        while (rs.next()) accs.add(Acc(rs.getLong(1), rs.getString(2) ?: ""))
-                    }
-                }
-                val exp = System.currentTimeMillis() / 1000 + 3600
-                for (a in accs) {
-                    val tok = Auth.randHex(32)
-                    Db.conn.prepareStatement("DELETE FROM resets WHERE user_id=?").use { ps ->
-                        ps.setLong(1, a.id); ps.executeUpdate()
-                    }
-                    try {
-                        Db.conn.prepareStatement("INSERT INTO resets (token,user_id,expires,used) VALUES (?,?,?,0)").use { ps ->
-                            ps.setString(1, tok); ps.setLong(2, a.id); ps.setLong(3, exp)
-                            ps.executeUpdate()
-                        }
-                        a.tok = tok
-                        a.made = true
-                    } catch (_: Exception) {}
-                }
-            }
-            val sb = StringBuilder("Someone asked to reset WatchShark password(s).\n")
-            var sent = false
-            for (a in accs) {
-                if (!a.made) continue
-                sent = true
-                sb.append("\nAccount '${a.name}' (valid 1 hour):\n${Config.siteBase()}/reset?token=${a.tok}\n")
-            }
-            if (sent) {
-                sb.append("\nIgnore this if it was not you.\n")
-                Media.sendMail(e, "Reset your WatchShark password", sb.toString())
-            }
-        }
-        HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
-    }
-
-    fun reset(ctx: Context) {
-        val node = HandlersCommon.readJson(ctx)
-        if (node == null) {
-            HttpUtil.writeErr(ctx, 400, "Bad request")
-            return
-        }
-        val token = node.get("token")?.asText() ?: ""
+        val u = (node.get("username")?.asText() ?: node.get("login")?.asText() ?: "").trim().lowercase()
+        val code = node.get("code")?.asText() ?: ""
         val password = node.get("password")?.asText() ?: ""
-        if (token.isEmpty()) {
-            HttpUtil.writeErr(ctx, 400, "Missing token")
+        if (u.isEmpty() || code.isBlank()) {
+            HttpUtil.writeErr(ctx, 400, "Username and verification code are required")
             return
         }
         if (password.length < 6 || password.length > 200) {
             HttpUtil.writeErr(ctx, 400, "Password must be 6+ chars")
             return
         }
-        val now = System.currentTimeMillis() / 1000
-        var ok = false
+        var matched = 0L
         synchronized(Db.lock) {
             var uid = 0L
-            var exp = 0L
-            var used = 0
-            var found = false
-            Db.conn.prepareStatement("SELECT user_id,expires,used FROM resets WHERE token=?").use { ps ->
-                ps.setString(1, token)
-                ps.executeQuery().use { rs ->
-                    if (rs.next()) {
-                        uid = rs.getLong(1); exp = rs.getLong(2); used = rs.getInt(3); found = true
-                    }
-                }
+            Db.conn.prepareStatement("SELECT id FROM users WHERE lower(username)=? AND verified=1 LIMIT 1").use { ps ->
+                ps.setString(1, u)
+                ps.executeQuery().use { rs -> if (rs.next()) uid = rs.getLong(1) }
             }
-            if (found && used == 0 && exp > now && uid != 0L) {
-                val hh = Auth.pwHash(password)
-                if (hh != null) {
-                    Db.conn.prepareStatement("UPDATE users SET password_hash=?, verified=1 WHERE id=?").use { ps ->
-                        ps.setString(1, hh); ps.setLong(2, uid)
-                        if (ps.executeUpdate() > 0) {
-                            Db.conn.prepareStatement("UPDATE resets SET used=1 WHERE token=?").use { ps2 ->
-                                ps2.setString(1, token)
-                                if (ps2.executeUpdate() >= 0) ok = true
-                            }
-                        }
-                    }
-                }
-            }
+            if (uid != 0L && verifySecondFactor(uid, code)) matched = uid
         }
-        if (!ok) {
-            HttpUtil.writeErr(ctx, 400, "Invalid or expired link")
+        if (matched == 0L) {
+            HttpUtil.writeErr(ctx, 401, "Invalid username or verification code")
             return
+        }
+        val hh = Auth.pwHash(password)
+        if (hh == null) {
+            HttpUtil.writeErr(ctx, 500, "Hashing failed")
+            return
+        }
+        synchronized(Db.lock) {
+            Db.conn.prepareStatement("UPDATE users SET password_hash=?, verified=1 WHERE id=?").use { ps ->
+                ps.setString(1, hh)
+                ps.setLong(2, matched)
+                ps.executeUpdate()
+            }
         }
         HttpUtil.writeJson(ctx, 200, mapOf("ok" to true))
     }
@@ -375,6 +401,8 @@ object AuthHandlers {
         var avatar: String? = null
         var notif = 0
         var since = ""
+        var totpOn = 0
+        var codesLeft = 0
         var iat = 0L
         var exp = 0L
         ctx.cookie("ws_token")?.let { tok ->
@@ -389,15 +417,20 @@ object AuthHandlers {
             }
         }
         synchronized(Db.lock) {
-            Db.conn.prepareStatement("SELECT avatar,notify_uploads,created_at FROM users WHERE id=?").use { ps ->
+            Db.conn.prepareStatement("SELECT avatar,notify_uploads,created_at,totp_enabled FROM users WHERE id=?").use { ps ->
                 ps.setLong(1, id)
                 ps.executeQuery().use { rs ->
                     if (rs.next()) {
                         avatar = rs.getString(1)
                         notif = rs.getInt(2)
                         since = rs.getString(3) ?: ""
+                        totpOn = rs.getInt(4)
                     }
                 }
+            }
+            Db.conn.prepareStatement("SELECT COUNT(*) FROM recovery_codes WHERE user_id=? AND used=0").use { ps ->
+                ps.setLong(1, id)
+                ps.executeQuery().use { rs -> if (rs.next()) codesLeft = rs.getInt(1) }
             }
         }
         val av: Any? = if (!avatar.isNullOrEmpty()) "/a/$avatar" else null
@@ -408,6 +441,8 @@ object AuthHandlers {
                     "id" to id, "username" to un, "iat" to iat, "exp" to exp,
                     "admin" to Auth.isAdmin(id, un), "avatar" to av,
                     "notify_uploads" to (notif != 0), "since" to since,
+                    "totp_enabled" to (totpOn != 0),
+                    "recovery_codes_left" to codesLeft,
                     "banned" to st.banned, "ban_days_left" to st.daysLeft, "ban_reason" to st.reason,
                     "deleted" to st.deleted, "deleted_reason" to st.delReason
                 )

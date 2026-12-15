@@ -7,8 +7,14 @@ import java.io.File
 import kotlin.system.exitProcess
 
 val authLimiter = HttpUtil.RateLimiter(30, 3600_000L)
+val codeLimiter = HttpUtil.RateLimiter(10, 900_000L)
 val apiLimiter = HttpUtil.RateLimiter(120, 60_000L)
 val pollLimiter = HttpUtil.RateLimiter(300, 60_000L)
+
+fun isCodePath(u: String): Boolean {
+    return u == "/api/auth/signup" || u == "/api/auth/forgot" ||
+        u == "/api/auth/totp/setup" || u == "/api/auth/totp/enable" || u == "/api/auth/recovery/regenerate"
+}
 
 fun isPollPath(u: String): Boolean {
     return u == "/api/me" || u == "/api/notifications" || u.startsWith("/api/dm/")
@@ -22,7 +28,6 @@ val cleanPages = mapOf(
     "/settings" to "settings.html",
     "/forgot" to "forgot.html",
     "/reset" to "reset.html",
-    "/verify" to "verify.html",
     "/admin" to "admin.html",
     "/messages" to "messages.html",
     "/welcome" to "welcome.html"
@@ -42,7 +47,6 @@ fun main() {
         println("db open: $e")
         exitProcess(1)
     }
-    Media.writeMsmtprc()
     Media.recoverJobs()
     Media.backfillOrientation()
     Media.sweepOrphans()
@@ -61,9 +65,16 @@ fun main() {
         ctx.header("X-Content-Type-Options", "nosniff")
         val u = ctx.path()
         if (u.startsWith("/api/auth/")) {
-            if (!authLimiter.allow(HttpUtil.clientIp(ctx))) {
+            val ip = HttpUtil.clientIp(ctx)
+            if (!authLimiter.allow(ip)) {
                 HttpUtil.writeErr(ctx, 429, "Rate limit exceeded, slow down")
                 ctx.skipRemainingHandlers()
+                return@before
+            }
+            if (isCodePath(u) && !codeLimiter.allow(ip)) {
+                HttpUtil.writeErr(ctx, 429, "Too many verification attempts, try again later")
+                ctx.skipRemainingHandlers()
+                return@before
             }
         } else if (u.startsWith("/api/")) {
             val limiter = if (isPollPath(u)) pollLimiter else apiLimiter
@@ -90,10 +101,19 @@ fun main() {
     app.post("/api/auth/signup") { AuthHandlers.signup(it) }
     app.post("/api/auth/login") { AuthHandlers.login(it) }
     app.post("/api/auth/logout") { AuthHandlers.logout(it) }
-    app.get("/api/auth/verify") { AuthHandlers.verify(it) }
-    app.post("/api/auth/resend") { AuthHandlers.resend(it) }
     app.post("/api/auth/forgot") { AuthHandlers.forgot(it) }
-    app.post("/api/auth/reset") { AuthHandlers.reset(it) }
+    app.post("/api/auth/totp/setup") {
+        val (uid, _, ok) = HandlersCommon.authUser(it)
+        if (!ok) HttpUtil.writeErr(it, 401, "Login required") else AuthHandlers.totpSetup(it, uid)
+    }
+    app.post("/api/auth/totp/enable") {
+        val (uid, _, ok) = HandlersCommon.authUser(it)
+        if (!ok) HttpUtil.writeErr(it, 401, "Login required") else AuthHandlers.totpEnable(it, uid)
+    }
+    app.post("/api/auth/recovery/regenerate") {
+        val (uid, _, ok) = HandlersCommon.authUser(it)
+        if (!ok) HttpUtil.writeErr(it, 401, "Login required") else AuthHandlers.recoveryRegenerate(it, uid)
+    }
     app.post("/api/auth/change") {
         val (uid, _, ok) = HandlersCommon.authUser(it)
         if (!ok) HttpUtil.writeErr(it, 401, "Login required") else AuthHandlers.change(it, uid)

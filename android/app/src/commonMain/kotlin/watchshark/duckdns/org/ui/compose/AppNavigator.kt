@@ -14,6 +14,9 @@ object AppNavigator {
     var screenHandler: ((String) -> Unit)? = null
 
     @Volatile
+    var nestedBackHandler: (() -> Boolean)? = null
+
+    @Volatile
     private var pendingRoute: String? = null
 
     @Volatile

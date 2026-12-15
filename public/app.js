@@ -1,3 +1,13 @@
+function materialReady() {
+  try {
+    if (!window.customElements) return Promise.resolve();
+    const tags = ['md-tabs', 'md-outlined-text-field', 'md-outlined-select', 'md-dialog', 'md-list-item', 'md-switch', 'md-checkbox'];
+    if (tags.every((t) => customElements.get(t))) return Promise.resolve();
+    const all = Promise.all(tags.map((t) => customElements.whenDefined(t))).then(() => {});
+    const wait = new Promise((res) => setTimeout(res, 4000));
+    return Promise.race([all, wait]);
+  } catch { return Promise.resolve(); }
+}
 async function me() {
   try {
     const r = await fetch('/api/me', { credentials: 'include' });
@@ -8,6 +18,7 @@ function isAdminView(u) {
   return !!u && !!u.admin && localStorage.getItem('ws_adminview') !== '0';
 }
 async function refreshAuth() {
+  await materialReady();
   const u = await me();
   document.querySelectorAll('[data-auth]').forEach((el) => {
     const mode = el.dataset.auth;
@@ -65,9 +76,23 @@ function currentMode() {
 function switchAuth(tab) {
   const login = tab === 'login';
   document.getElementById('loginPane').style.display = login ? '' : 'none';
-  document.getElementById('signupPane').style.display = login ? 'none' : '';
-  document.getElementById('auth-switch').textContent = login ? 'Create account' : 'Log in';
-  document.getElementById('auth-go').textContent = login ? 'Log in' : 'Create account';
+  const sp = document.getElementById('signupPane');
+  if (sp) sp.style.display = login ? 'none' : '';
+  const cw = document.getElementById('login-code-wrap');
+  if (cw) cw.style.display = 'none';
+  const ce = document.getElementById('login-code');
+  if (ce) ce.value = '';
+  const ae = document.getElementById('auth-err');
+  if (ae) ae.textContent = '';
+  const sw = document.getElementById('auth-switch');
+  const go = document.getElementById('auth-go');
+  const isWelcome = !!document.getElementById('wFromDialog');
+  if (sw) sw.textContent = login ? 'Create account' : 'Log in';
+  if (sw) sw.style.display = (!login && isWelcome) ? 'none' : '';
+  if (go) {
+    go.style.display = (!login && isWelcome) ? 'none' : '';
+    go.textContent = login ? 'Log in' : 'Create account';
+  }
 }
 function toggleAuth() {
   switchAuth(currentMode() === 'login' ? 'signup' : 'login');
@@ -80,7 +105,10 @@ function submitForm(id) {
   return true;
 }
 function authGo() {
-  if (currentMode() === 'login') submitForm('loginPane'); else submitForm('signupPane');
+  if (authBusy) return;
+  if (currentMode() === 'login') doLogin();
+  else if (document.getElementById('wFromDialog')) document.getElementById('wFromDialog').click();
+  else doSignup();
 }
 function closeAuth() { document.getElementById('authDialog').close(); }
 let authBusy = false;
@@ -97,17 +125,54 @@ function submitChangePw(e) { if (e) e.preventDefault(); doChangePw(); return fal
 async function doLogin() {
   if (authBusy) return;
   authBusy = true;
+  const errEl = document.getElementById('auth-err');
+  if (errEl) errEl.textContent = '';
+  const codeWrap = document.getElementById('login-code-wrap');
+  const codeEl = document.getElementById('login-code');
+  const codeShown = !!(codeWrap && codeWrap.style.display !== 'none');
+  const codeVal = codeShown && codeEl ? String(codeEl.value || '').trim() : '';
   const body = {
     login: document.getElementById('login-id').value,
     password: document.getElementById('login-pw').value,
   };
-  const r = await fetch('/api/auth/login', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    credentials: 'include', body: JSON.stringify(body),
-  });
-  const j = await r.json();
-  if (!r.ok) { document.getElementById('auth-err').textContent = j.error || 'Login failed'; authBusy = false; return; }
+  if (codeVal) body.code = codeVal;
+  let r;
+  let j = {};
+  try {
+    r = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'include', body: JSON.stringify(body),
+    });
+    try { j = await r.json(); } catch {}
+  } catch {
+    if (errEl) errEl.textContent = 'Network error — try again.';
+    authBusy = false;
+    return;
+  }
+  if (!r.ok) {
+    if (j && j.totp_required) {
+      if (codeWrap) codeWrap.style.display = '';
+      if (errEl) errEl.textContent = codeVal ? (j.error || 'Invalid authenticator code') : 'Enter the 6-digit code from your authenticator app.';
+      if (codeEl) {
+        if (codeVal) codeEl.value = '';
+        setTimeout(() => { try { codeEl.focus(); } catch {} }, 60);
+      }
+      authBusy = false;
+      return;
+    }
+    if (errEl) errEl.textContent = j.error || 'Login failed';
+    authBusy = false;
+    return;
+  }
   await storeCred(body.login, body.password);
+  if (codeEl) codeEl.value = '';
+  if (codeWrap) codeWrap.style.display = 'none';
+  if (j.user && j.user.totp_enabled === false) {
+    try { document.getElementById('authDialog').close(); } catch {}
+    authBusy = false;
+    await promptTotpSetup({ allowSkip: true, onDone: () => location.reload(), onSkip: () => location.reload() });
+    return;
+  }
   location.reload();
 }
 async function doSignup() {
@@ -115,7 +180,6 @@ async function doSignup() {
   authBusy = true;
   const body = {
     username: document.getElementById('su-name').value,
-    email: document.getElementById('su-email').value,
     password: document.getElementById('su-pw').value,
   };
   const r = await fetch('/api/auth/signup', {
@@ -125,8 +189,215 @@ async function doSignup() {
   const j = await r.json();
   if (!r.ok) { document.getElementById('auth-err').textContent = j.error || 'Signup failed'; authBusy = false; return; }
   await storeCred(body.username, body.password);
+  if (j.totp_secret) {
+    try { document.getElementById('authDialog').close(); } catch {}
+    showTotpSetupOverlay(j, { onDone: () => location.reload() });
+    authBusy = false;
+    return;
+  }
   location.reload();
 }
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+function downloadText(name, text) {
+  let fileName = String(name || 'download.txt');
+  if (!/\.txt$/i.test(fileName)) fileName += '.txt';
+  const content = String(text ?? '');
+  function clickAnchor(href, revoke) {
+    const a = document.createElement('a');
+    a.href = href;
+    a.download = fileName;
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    a.addEventListener('click', (ev) => { ev.stopPropagation(); });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (revoke) setTimeout(() => { try { revoke(); } catch {} }, 60000);
+  }
+  try {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    clickAnchor(url, () => URL.revokeObjectURL(url));
+    return true;
+  } catch {}
+  try {
+    clickAnchor('data:text/plain;charset=utf-8,' + encodeURIComponent(content), null);
+    return true;
+  } catch {}
+  try {
+    window.open('data:text/plain;charset=utf-8,' + encodeURIComponent(content), '_blank');
+  } catch {}
+  return false;
+}
+async function promptTotpSetup(opts) {
+  opts = opts || {};
+  try {
+    const r = await fetch('/api/auth/totp/setup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      credentials: 'include', body: '{}',
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const msg = j.error || 'Could not start authenticator setup';
+      if (opts.onError) opts.onError(msg);
+      else alert(msg);
+      if (opts.onSkip) opts.onSkip();
+      return;
+    }
+    showTotpSetupOverlay(j, opts);
+  } catch {
+    if (opts.onSkip) opts.onSkip();
+  }
+}
+function showTotpSetupOverlay(data, opts) {
+  opts = opts || {};
+  const codes = data.recovery_codes || [];
+  const hasSecret = !!(data.totp_secret);
+  const old = document.getElementById('wsTotpDialog');
+  if (old) old.remove();
+  const dlg = document.createElement('md-dialog');
+  dlg.id = 'wsTotpDialog';
+  dlg.className = 'totp-dialog';
+  document.body.appendChild(dlg);
+  function closeDlg() {
+    try { dlg.close(); } catch {}
+    dlg.remove();
+  }
+  function renderRecoveryStep() {
+    const codeText = codes.join('\n');
+    const recTag = hasSecret ? 'Step 2 of 2' : 'Backup codes';
+    dlg.innerHTML = `
+      <div slot="headline">Save your recovery codes</div>
+      <div slot="content">
+        <span class="step-tag">${recTag}</span>
+        <p class="muted">These <b>8 one-time codes</b> are your backup if you lose access to your authenticator app. Each code works once. Store them somewhere safe — they will not be shown again.</p>
+        <ol class="rec-codes">${codes.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ol>
+        <div class="row">
+          <md-outlined-button id="recCopy"><md-icon slot="icon">content_copy</md-icon>Copy codes</md-outlined-button>
+          <md-outlined-button id="recDownload"><md-icon slot="icon">download</md-icon>Download .txt</md-outlined-button>
+        </div>
+        <p id="recHint" class="muted small">You can also view them again after setup.</p>
+      </div>
+      <div slot="actions">
+        <md-filled-button id="totpDone">I saved my codes — continue</md-filled-button>
+      </div>`;
+    dlg.querySelector('#recCopy').addEventListener('click', async () => {
+      const ok = await copyText(codeText);
+      const h = dlg.querySelector('#recHint');
+      if (h) h.textContent = ok ? 'Copied to clipboard.' : 'Copy failed — select the codes manually.';
+    });
+    dlg.querySelector('#recDownload').addEventListener('click', () => {
+      downloadText('watchshark-recovery-codes.txt', 'WatchShark recovery codes\nEach code can be used once.\n\n' + codeText + '\n');
+      const h = dlg.querySelector('#recHint');
+      if (h) h.textContent = 'Downloaded watchshark-recovery-codes.txt';
+    });
+    dlg.querySelector('#totpDone').addEventListener('click', () => {
+      closeDlg();
+      if (opts.onDone) opts.onDone();
+    });
+  }
+  if (!hasSecret) {
+    renderRecoveryStep();
+    try { dlg.show(); } catch {}
+    return;
+  }
+  const qr = data.totp_qr || '';
+  dlg.innerHTML = `
+    <div slot="headline">Set up your authenticator app</div>
+    <div slot="content">
+      <span class="step-tag">Step 1 of 2</span>
+      <p class="muted">Open an authenticator app (Google Authenticator, Ente Auth, Aegis, Microsoft Authenticator) and scan this QR code. It will start showing a 6-digit code that changes every 30 seconds.</p>
+      ${qr ? `<div class="totp-qr">${qr}</div>` : ''}
+      <details class="totp-details">
+        <summary>Can't scan the QR code?</summary>
+        <p class="muted">Enter this setup key manually in your app:</p>
+        <div class="totp-secret-row">
+          <code class="totp-secret">${esc(data.totp_secret)}</code>
+          <md-text-button id="secCopy">Copy</md-text-button>
+        </div>
+        ${data.totp_uri ? `<p class="muted">On your phone you can also <a class="link" href="${esc(data.totp_uri)}">open this setup link</a>.</p>` : ''}
+      </details>
+      <md-outlined-text-field id="totp-wizard-code" label="6-digit code from your app" class="field" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></md-outlined-text-field>
+      <p id="totp-wizard-err" class="form-error"></p>
+    </div>
+    <div slot="actions">
+      ${opts.allowSkip ? '<md-text-button id="totpSkip">Skip for now</md-text-button>' : ''}
+      <md-filled-button id="totpVerify">Verify &amp; enable</md-filled-button>
+    </div>`;
+  try { dlg.show(); } catch {}
+  const input = dlg.querySelector('#totp-wizard-code');
+  const err = dlg.querySelector('#totp-wizard-err');
+  const verifyBtn = dlg.querySelector('#totpVerify');
+  const secCopy = dlg.querySelector('#secCopy');
+  if (secCopy) secCopy.addEventListener('click', async () => {
+    const ok = await copyText(data.totp_secret || '');
+    secCopy.textContent = ok ? 'Copied' : 'Copy failed';
+  });
+  if (opts.allowSkip) dlg.querySelector('#totpSkip').addEventListener('click', () => {
+    closeDlg();
+    if (opts.onSkip) opts.onSkip();
+  });
+  async function verify() {
+    const code = String(input.value || '').replace(/[^0-9]/g, '');
+    if (code.length !== 6) { err.textContent = 'Enter the 6-digit code from your authenticator app.'; try { input.focus(); } catch {} return; }
+    verifyBtn.disabled = true;
+    err.textContent = '';
+    try {
+      const r = await fetch('/api/auth/totp/enable', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        credentials: 'include', body: JSON.stringify({ code }),
+      });
+      const j = await r.json();
+      if (!r.ok) {
+        err.textContent = j.error || 'Invalid code. Check your app and try again.';
+        input.value = '';
+        try { input.focus(); } catch {}
+        return;
+      }
+      renderRecoveryStep();
+    } catch {
+      err.textContent = 'Network error — try again.';
+    } finally {
+      verifyBtn.disabled = false;
+    }
+  }
+  verifyBtn.addEventListener('click', verify);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verify(); });
+  input.addEventListener('input', () => { input.value = String(input.value || '').replace(/[^0-9]/g, '').slice(0, 6); });
+  setTimeout(() => { try { input.focus(); } catch {} }, 80);
+}
+function bindAuthEnter() {
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const host = e.target && e.target.closest ? e.target.closest('md-outlined-text-field, md-filled-text-field') : null;
+    const id = (host && host.id) || (e.target && e.target.id);
+    if (id === 'login-id' || id === 'login-pw' || id === 'login-code') {
+      e.preventDefault();
+      authGo();
+    } else if (id === 'forgot-username' || id === 'forgot-code' || id === 'forgot-pw' || id === 'forgot-pw2') {
+      e.preventDefault();
+      doForgot();
+    }
+  });
+}
+bindAuthEnter();
 const Pjax = {
   cleanups: [],
   on(t, ev, fn, opt) {
@@ -346,7 +617,7 @@ applyThemePref();
 document.addEventListener('DOMContentLoaded', () => setTimeout(hideBoot, 1500));
 function ensureSidebar() {
   if (window.innerWidth < 1000) return;
-  const bare = ['/forgot', '/reset', '/verify', '/welcome'].some((p) => location.pathname.startsWith(p));
+  const bare = ['/forgot', '/reset', '/welcome'].some((p) => location.pathname.startsWith(p));
   if (bare) return;
   if (document.getElementById('sidebar')) {
     markSidebar();
@@ -394,10 +665,12 @@ document.addEventListener('click', (e) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const t = e.target && e.target.closest ? e.target.closest('a[href],md-text-button[href],md-filled-button[href],md-outlined-button[href],md-filled-tonal-button[href],md-icon-button[href],md-assist-chip[href]') : null;
   if (!t) return;
+  if (t.hasAttribute('download') || t.getAttribute('target') === '_blank') return;
   const href = t.getAttribute('href');
   if (!href) return;
   let url;
   try { url = new URL(href, location.href); } catch { return; }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
   e.preventDefault();
@@ -416,31 +689,21 @@ window.addEventListener('popstate', async (e) => {
 });
 function segTabs(el, onPick) {
   if (!el) return null;
-  const btns = [...el.querySelectorAll('.segbtn')];
-  const ind = el.querySelector('.segind');
-  const visible = () => btns.filter((b) => b.style.display !== 'none');
-  function move() {
-    if (!ind) return;
-    const vis = visible();
-    const cur = vis.find((b) => b.classList.contains('on')) || vis[0];
-    if (!cur) return;
-    ind.style.left = cur.offsetLeft + 'px';
-    ind.style.width = cur.offsetWidth + 'px';
+  const tabs = [...el.querySelectorAll('md-primary-tab')];
+  function pick(tab, silent) {
+    if (!tab || tab.style.display === 'none') return;
+    tabs.forEach((t) => { t.active = t === tab; });
+    if (typeof el.updateFocusableTab === 'function') { try { el.updateFocusableTab(tab); } catch {} }
+    if (!silent && onPick) onPick(tab);
   }
-  function pick(btn, silent) {
-    if (!btn || btn.style.display === 'none') return;
-    btns.forEach((b) => b.classList.toggle('on', b === btn));
-    move();
-    if (!silent && onPick) onPick(btn);
-  }
-  btns.forEach((b) => b.addEventListener('click', () => pick(b)));
-  window.addEventListener('resize', move);
-  requestAnimationFrame(move);
-  setTimeout(move, 350);
-  try {
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(move).catch(() => {});
-  } catch {}
-  return { pick, move, btns };
+  el.addEventListener('change', () => {
+    const active = el.activeTab || tabs.find((t) => t.active);
+    if (active && onPick) onPick(active);
+  });
+  tabs.forEach((t) => t.addEventListener('click', () => {
+    if (!t.active) pick(t, false);
+  }));
+  return { pick, btns: tabs };
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -499,36 +762,20 @@ function fmtFull(n) {
 }
 function submitForgot(e) { if (e) e.preventDefault(); doForgot(); return false; }
 async function doForgot() {
-  const email = document.getElementById('forgot-email').value;
+  const username = document.getElementById('forgot-username').value.trim();
+  const code = document.getElementById('forgot-code').value.trim();
+  const password = document.getElementById('forgot-pw').value;
+  const password2 = document.getElementById('forgot-pw2');
   const msg = document.getElementById('forgot-msg');
+  if (password.length < 6) { msg.textContent = 'Password must be 6+ chars.'; return; }
+  if (password2 && password !== password2.value) { msg.textContent = 'Passwords do not match.'; return; }
   const r = await fetch('/api/auth/forgot', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  await r.json();
-  msg.textContent = 'If that email has an account, a reset link is on its way.';
-}
-async function doResendEmail() {
-  const email = document.getElementById('forgot-email').value;
-  const msg = document.getElementById('forgot-msg');
-  const r = await fetch('/api/auth/resend', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  await r.json();
-  msg.textContent = 'If that email has an unconfirmed account, a fresh link is on its way.';
-}
-function submitForgot(e) { if (e) e.preventDefault(); doForgot(); return false; }
-async function doChangePw() {
-  const cur = document.getElementById('cp-cur').value;
-  const password = document.getElementById('cp-new').value;
-  const msg = document.getElementById('cp-msg');
-  const r = await fetch('/api/auth/change', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    credentials: 'include', body: JSON.stringify({ current: cur, password }),
+    body: JSON.stringify({ username, code, password }),
   });
   const j = await r.json();
-  msg.textContent = r.ok ? 'Password changed.' : (j.error || 'Failed');
+  if (!r.ok) { msg.textContent = j.error || 'Failed'; return; }
+  msg.innerHTML = 'Password reset! <a class="link" href="/">Sign in</a>';
 }
 async function doChangePw() {
   const cur = document.getElementById('cp-cur').value;
@@ -767,7 +1014,7 @@ function vendorNote() {
   if (document.getElementById('vendorNote')) return;
   const d = document.createElement('div');
   d.id = 'vendorNote';
-  d.innerHTML = '<span>Parts of the page failed to load. Check your connection.</span> <button type="button" id="vendorRetry">Reload</button> <button type="button" id="vendorX" aria-label="Dismiss">✕</button>';
+  d.innerHTML = '<span>Parts of the page failed to load. Check your connection.</span> <md-text-button id="vendorRetry">Reload</md-text-button> <md-text-button id="vendorX" aria-label="Dismiss">Dismiss</md-text-button>';
   document.body.appendChild(d);
   const r = document.getElementById('vendorRetry');
   if (r) r.addEventListener('click', () => location.reload());

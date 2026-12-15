@@ -6,7 +6,7 @@
 <title>Forgot password — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -26,20 +26,18 @@
 </header>
 <main>
   <h2>Trouble signing in?</h2>
-  <p class="muted">Enter your account email. We send a reset link, or a fresh confirmation link if you never confirmed.</p>
+  <p class="muted">Enter your username, a code from your authenticator app (or one of your 8 recovery codes), and your new password. The code proves it is you.</p>
   <form method="post" action="/api/auth/forgot" onsubmit="return submitForgot(event)">
-    <div class="nfield">
-      <label for="forgot-email">Email</label>
-      <input placeholder=" " id="forgot-email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-    </div>
-    <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
+    <md-outlined-text-field id="forgot-username" class="field" label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+    <md-outlined-text-field id="forgot-code" class="field" label="Authenticator code or recovery code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+    <md-outlined-text-field id="forgot-pw" class="field" label="New password (6+ chars)" name="new-password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
+    <md-outlined-text-field id="forgot-pw2" class="field" label="Repeat new password" name="repeat-password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
   </form>
   <div class="row">
-    <md-filled-button onclick="doForgot()"><md-icon slot="icon">mail</md-icon>Send reset link</md-filled-button>
-    <md-outlined-button onclick="doResendEmail()">Resend confirmation</md-outlined-button>
+    <md-filled-button onclick="doForgot()"><md-icon slot="icon">lock_reset</md-icon>Reset password</md-filled-button>
   </div>
   <p id="forgot-msg" class="muted"></p>
 </main>
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 </body>
 </html>

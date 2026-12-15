@@ -15,11 +15,6 @@ object Config {
     var quotaBytes: Long = 50L * 1024 * 1024 * 1024
     var adminUser: String = ""
     var appUrl: String = "https://watchshark.matko.dpdns.org"
-    var smtpHost: String = ""
-    var smtpPort: String = "587"
-    var smtpUser: String = ""
-    var smtpPass: String = ""
-    var smtpFrom: String = ""
     var port: Int = 3000
 
     fun envOr(k: String, d: String): String {
@@ -48,12 +43,6 @@ object Config {
         quotaBytes = envULL("QUOTA_GB", 50) * 1024 * 1024 * 1024
         adminUser = envOr("ADMIN_USER", "").lowercase()
         appUrl = envOr("APP_URL", "https://watchshark.matko.dpdns.org")
-        smtpHost = envOr("SMTP_HOST", "")
-        smtpPort = envOr("SMTP_PORT", "587")
-        smtpUser = envOr("SMTP_USER", "")
-        smtpPass = envOr("SMTP_PASS", "")
-        smtpFrom = envOr("SMTP_FROM", "")
-        if (smtpFrom.isEmpty()) smtpFrom = smtpUser
         dbPath = "$dataDir/db.sqlite"
     }
 

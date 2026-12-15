@@ -179,6 +179,8 @@ class ApiService {
     suspend fun notifSet(b: Map<String, Boolean>): JsonObject = jtx(HttpMethod.Post, "api/settings/notifications", b)
     suspend fun rename(b: Map<String, String>): JsonObject = jtx(HttpMethod.Post, "api/auth/username", b)
     suspend fun changePw(b: Map<String, String>): JsonObject = jtx(HttpMethod.Post, "api/auth/change", b)
+    suspend fun totpSetup(b: Map<String, String>): JsonObject = jtx(HttpMethod.Post, "api/auth/totp/setup", b)
+    suspend fun totpEnable(b: Map<String, String>): JsonObject = jtx(HttpMethod.Post, "api/auth/totp/enable", b)
 
     suspend fun dmConversations(): ConversationsResponse = tx(HttpMethod.Get, "api/dm/conversations")
     suspend fun dmThread(

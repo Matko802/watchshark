@@ -5,7 +5,7 @@ COPY src ./src
 RUN gradle installDist --no-daemon -x test
 
 FROM docker.io/library/debian:13-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates msmtp curl openjdk-21-jre-headless \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates curl openjdk-21-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /build/build/install/watchshark ./

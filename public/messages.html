@@ -6,7 +6,7 @@
 <title>Messages — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -33,21 +33,18 @@
 .msgrow{display:flex;flex-direction:column;max-width:78%}
 .msgrow.mine{align-self:flex-end;align-items:flex-end}
 .msgrow.theirs{align-self:flex-start;align-items:flex-start}
-.bubble{padding:10px 14px;border-radius:18px;background:#1e1e1e;color:#fff;font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
-.msgrow.mine .bubble{background:#f5f5f5;color:#000;border-bottom-right-radius:6px}
+.bubble{padding:10px 14px;border-radius:18px;background:var(--md-sys-color-surface-container-highest);color:var(--md-sys-color-on-surface);font-size:15px;overflow-wrap:anywhere;white-space:pre-wrap}
+.msgrow.mine .bubble{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);border-bottom-right-radius:6px}
 .msgrow.theirs .bubble{border-bottom-left-radius:6px}
 .msgtime{font-size:11px;color:var(--md-sys-color-on-surface-variant);margin:2px 6px 6px}
 .dmform{display:flex;gap:8px;margin-top:8px;align-items:center}
 #dmEmpty{margin:auto;text-align:center}
 #dmMenu{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:4px 2px}
 .dmmenuhead h2{margin:8px 4px}
-.dmrow{display:flex;align-items:center;gap:12px;padding:10px 8px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;border-radius:12px;cursor:pointer;width:100%}
-.dmrow:hover{background:rgba(128,128,128,.12)}
-.dmmeta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dmname{font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
-.dmprev{font-size:13px;color:var(--md-sys-color-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmname{font-weight:500;font-size:14px;display:flex;align-items:center;gap:6px}
+.dmprev{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dmprev:empty{display:none}
-.dmtime{font-size:11px;color:var(--md-sys-color-on-surface-variant);flex:none}
+.dmtime{flex:none}
 .dmunread{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);border-radius:999px;font-size:11px;font-weight:700;padding:1px 7px}
 #dmBack{flex:none}
 @media (max-width:720px){
@@ -62,7 +59,7 @@
   <span id="bellSlot" data-auth="in" style="display:none"></span>
   <md-icon-button data-auth="in" href="/settings" aria-label="Settings" style="display:none"><md-icon>settings</md-icon></md-icon-button>
   <md-text-button data-admin href="/admin" style="display:none">Admin</md-text-button>
-  <a class="createcircle" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></a>
+  <md-filled-icon-button class="topcreate" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></md-filled-icon-button>
   <span id="whoami"></span>
   <md-filled-button data-auth="out" onclick="openAuth('login')" style="display:none">Sign in</md-filled-button>
 </header>
@@ -78,7 +75,7 @@
           <span id="dmTitleAv"></span>
           <h3 id="dmTitle" style="margin:0 4px 4px 0"></h3>
           <span class="spacer"></span>
-          <select id="dmPeerSel" class="themesel" style="display:none;max-width:38vw" aria-label="Conversation"></select>
+          <md-outlined-select id="dmPeerSel" class="field" label="Conversation" style="display:none;max-width:38vw" aria-label="Conversation"></md-outlined-select>
         </div>
         <div id="dmMsgs"></div>
         <md-filled-button id="dmPill" style="display:none">↓ New messages</md-filled-button>
@@ -95,33 +92,18 @@
   <div slot="headline">Welcome to WatchShark</div>
   <div slot="content">
     <form id="loginPane" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)">
-      <div class="nfield">
-        <label for="login-id">Email</label>
-        <input placeholder=" " id="login-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="login-pw">Password</label>
-        <input placeholder=" " id="login-pw" name="password" type="password" autocomplete="current-password" required>
+      <md-outlined-text-field id="login-id" class="field" label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+      <md-outlined-text-field id="login-pw" class="field" label="Password" name="password" type="password" autocomplete="current-password" required></md-outlined-text-field>
+      <div id="login-code-wrap" style="display:none">
+        <md-outlined-text-field id="login-code" class="field" label="Authenticator or recovery code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
       </div>
       <div class="auth-row"><md-text-button onclick="location.href='/forgot'">Forgot password?</md-text-button></div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
     </form>
     <form id="signupPane" method="post" action="/api/auth/signup" onsubmit="return submitSignup(event)" style="display:none">
-      <div class="nfield">
-        <label for="su-name">Handle (a-z, 0-9, _)</label>
-        <input placeholder=" " id="su-name" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required>
-      </div>
-      <div class="nfield">
-        <label for="su-email">Email</label>
-        <input placeholder=" " id="su-email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="su-pw">Password (6+ chars)</label>
-        <input placeholder=" " id="su-pw" name="password" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
+      <md-outlined-text-field id="su-name" class="field" label="Handle (a-z, 0-9, _)" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></md-outlined-text-field>
+      <md-outlined-text-field id="su-pw" class="field" label="Password (6+ chars)" name="password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
     </form>
-    <p id="auth-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="auth-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button id="auth-switch" onclick="toggleAuth()">Create account</md-text-button>
@@ -163,7 +145,7 @@
   });
 })();
 </script>
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 <script>
 {
 const M = {
@@ -246,7 +228,7 @@ function syncPeerSelect() {
   if (!sel) return;
   const cur = M.peer || '';
   sel.innerHTML = M.friends.map((c) =>
-    `<option value="${esc(c.username)}"${c.username === cur ? ' selected' : ''}>@${esc(c.username)}${c.unread ? ' (' + c.unread + ')' : ''}</option>`
+    `<md-select-option value="${esc(c.username)}"${c.username === cur ? ' selected' : ''}><div slot="headline">@${esc(c.username)}${c.unread ? ' (' + c.unread + ')' : ''}</div></md-select-option>`
   ).join('');
   sel.style.display = M.friends.length > 1 ? '' : 'none';
   sel.value = cur;
@@ -281,13 +263,13 @@ function renderMenu() {
       `<p class="muted">No conversations yet. Once you and someone follow each other, you can chat here.</p></div>`;
     return;
   }
-  menu.innerHTML = `<div class="dmmenuhead"><h2>Messages</h2></div>` + M.friends.map((c) =>
-    `<button class="dmrow" data-u="${esc(c.username)}">` +
-    `${avatarStatusHtml(c.avatar, 'pfp-sm', c.online)}` +
-    `<span class="dmmeta"><span class="dmname">@${esc(c.username)}${c.unread ? ` <span class="dmunread">${c.unread > 9 ? '9+' : c.unread}</span>` : ''}</span>` +
-    `<span class="dmprev">${esc(c.last_message || '')}</span></span>` +
-    `<span class="dmtime">${esc(c.last_at ? fmtAge(c.last_at) : '')}</span></button>`
-  ).join('');
+  menu.innerHTML = `<div class="dmmenuhead"><h2>Messages</h2></div><md-list>` + M.friends.map((c) =>
+    `<md-list-item type="button" data-u="${esc(c.username)}">` +
+    `<div slot="start">${avatarStatusHtml(c.avatar, 'pfp-sm', c.online)}</div>` +
+    `<span slot="headline" class="dmname">@${esc(c.username)}${c.unread ? ` <span class="dmunread">${c.unread > 9 ? '9+' : c.unread}</span>` : ''}</span>` +
+    `<span slot="supporting-text" class="dmprev">${esc(c.last_message || '')}</span>` +
+    `<span slot="trailing-supporting-text" class="dmtime">${esc(c.last_at ? fmtAge(c.last_at) : '')}</span></md-list-item>`
+  ).join('') + '</md-list>';
   menu.querySelectorAll('[data-u]').forEach((b) => b.addEventListener('click', () => openChat(b.dataset.u)));
 }
 function showMenu() {

@@ -6,7 +6,7 @@
 <title>Channel — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -23,7 +23,7 @@
   <span id="bellSlot" data-auth="in" style="display:none"></span>
   <md-text-button data-admin href="/admin" style="display:none">Admin</md-text-button>
   <md-icon-button data-auth="in" href="/settings" aria-label="Settings" style="display:none"><md-icon>settings</md-icon></md-icon-button>
-  <a class="createcircle" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></a>
+  <md-filled-icon-button class="topcreate" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></md-filled-icon-button>
   <span id="whoami"></span>
   <md-filled-button data-auth="out" onclick="openAuth('login')" style="display:none">Sign in</md-filled-button>
 </header>
@@ -42,11 +42,10 @@
       <md-outlined-button id="cmessage" onclick="messageChannel()" style="display:none"><md-icon slot="icon">chat</md-icon>Message</md-outlined-button>
       <md-filled-tonal-button id="cfollow" onclick="toggleChanFollow()" style="display:none"></md-filled-tonal-button>
     </div>
-    <div class="segtabs" id="chanTabs" role="tablist" aria-label="Channel sections">
-      <span class="segind"></span>
-      <button class="segbtn on" data-kind="video"><md-icon>play_circle</md-icon>Videos</button>
-      <button class="segbtn" data-kind="wheel"><md-icon>movie</md-icon>Wheels</button>
-    </div>
+    <md-tabs id="chanTabs" aria-label="Channel sections">
+      <md-primary-tab data-kind="video" active><md-icon slot="icon">play_circle</md-icon>Videos</md-primary-tab>
+      <md-primary-tab data-kind="wheel"><md-icon slot="icon">movie</md-icon>Wheels</md-primary-tab>
+    </md-tabs>
     <div id="grid" class="grid"></div>
   </div>
 </main>
@@ -54,33 +53,18 @@
   <div slot="headline">Welcome to WatchShark</div>
   <div slot="content">
     <form id="loginPane" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)">
-      <div class="nfield">
-        <label for="login-id">Email</label>
-        <input placeholder=" " id="login-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="login-pw">Password</label>
-        <input placeholder=" " id="login-pw" name="password" type="password" autocomplete="current-password" required>
+      <md-outlined-text-field id="login-id" class="field" label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+      <md-outlined-text-field id="login-pw" class="field" label="Password" name="password" type="password" autocomplete="current-password" required></md-outlined-text-field>
+      <div id="login-code-wrap" style="display:none">
+        <md-outlined-text-field id="login-code" class="field" label="Authenticator or recovery code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
       </div>
       <div class="auth-row"><md-text-button onclick="location.href='/forgot'">Forgot password?</md-text-button></div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
     </form>
     <form id="signupPane" method="post" action="/api/auth/signup" onsubmit="return submitSignup(event)" style="display:none">
-      <div class="nfield">
-        <label for="su-name">Handle (a-z, 0-9, _)</label>
-        <input placeholder=" " id="su-name" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required>
-      </div>
-      <div class="nfield">
-        <label for="su-email">Email</label>
-        <input placeholder=" " id="su-email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="su-pw">Password (6+ chars)</label>
-        <input placeholder=" " id="su-pw" name="password" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
+      <md-outlined-text-field id="su-name" class="field" label="Handle (a-z, 0-9, _)" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></md-outlined-text-field>
+      <md-outlined-text-field id="su-pw" class="field" label="Password (6+ chars)" name="password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
     </form>
-    <p id="auth-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="auth-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button id="auth-switch" onclick="toggleAuth()">Create account</md-text-button>
@@ -129,7 +113,7 @@
 </script>
 
 
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 <script>
 {
 window.__boot = function() {

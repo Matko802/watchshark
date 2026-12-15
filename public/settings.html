@@ -6,7 +6,7 @@
 <title>Settings — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -33,13 +33,13 @@
   <h2 id="sname"></h2>
   <p class="muted" id="sinfo"></p>
   <div class="setwrap">
-  <div class="setnav" id="setNav" role="tablist" aria-label="Settings sections">
-    <button class="setnavbtn active" data-pane="paneAccount" role="tab"><md-icon>person</md-icon><span>Account</span></button>
-    <button class="setnavbtn" data-pane="panePassword" role="tab"><md-icon>lock</md-icon><span>Security</span></button>
-    <button class="setnavbtn" data-pane="paneNotif" role="tab"><md-icon>notifications</md-icon><span>Notifications</span></button>
-    <button class="setnavbtn" data-pane="paneFx" role="tab"><md-icon>palette</md-icon><span>Appearance</span></button>
-    <button class="setnavbtn" data-pane="paneAbout" role="tab"><md-icon>info</md-icon><span>About</span></button>
-  </div>
+  <md-list class="setnav" id="setNav" aria-label="Settings sections">
+    <md-list-item class="setnavitem active" type="button" data-pane="paneAccount" role="tab" aria-selected="true"><md-icon slot="start">person</md-icon><span slot="headline">Account</span></md-list-item>
+    <md-list-item class="setnavitem" type="button" data-pane="panePassword" role="tab" aria-selected="false"><md-icon slot="start">lock</md-icon><span slot="headline">Security</span></md-list-item>
+    <md-list-item class="setnavitem" type="button" data-pane="paneNotif" role="tab" aria-selected="false"><md-icon slot="start">notifications</md-icon><span slot="headline">Notifications</span></md-list-item>
+    <md-list-item class="setnavitem" type="button" data-pane="paneFx" role="tab" aria-selected="false"><md-icon slot="start">palette</md-icon><span slot="headline">Appearance</span></md-list-item>
+    <md-list-item class="setnavitem" type="button" data-pane="paneAbout" role="tab" aria-selected="false"><md-icon slot="start">info</md-icon><span slot="headline">About</span></md-list-item>
+  </md-list>
   <div class="setpanes">
   <div id="paneAccount">
     <div id="spic"></div>
@@ -72,17 +72,22 @@
   <div id="panePassword" style="display:none">
     <h3>Change password</h3>
     <form id="pwPane" method="post" action="/api/auth/change" onsubmit="return submitChangePw(event)">
-      <div class="nfield">
-        <label for="cp-cur">Current password</label>
-        <input placeholder=" " id="cp-cur" name="current-password" type="password" autocomplete="current-password" required>
-      </div>
-      <div class="nfield">
-        <label for="cp-new">New password (6+ chars)</label>
-        <input placeholder=" " id="cp-new" name="new-password" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
+      <md-outlined-text-field id="cp-cur" class="field" label="Current password" name="current-password" type="password" autocomplete="current-password" required></md-outlined-text-field>
+      <md-outlined-text-field id="cp-new" class="field" label="New password (6+ chars)" name="new-password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
     </form>
     <md-filled-button onclick="doChangePw()"><md-icon slot="icon">lock_reset</md-icon>Save new password</md-filled-button>
     <p id="cp-msg" class="muted"></p>
+    <h3 style="margin-top:28px">Authenticator app</h3>
+    <p class="muted" id="totp-status"></p>
+    <p class="muted">Scan a QR code to set up your authenticator app. If it is already set up, enter a current code below to replace it — leave empty for first-time setup.</p>
+    <md-outlined-text-field id="totp-cur" class="field" label="Current authenticator or recovery code (only when replacing)" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
+    <md-filled-button onclick="doTotpSetup()"><md-icon slot="icon">qr_code_2</md-icon>Set up / reset authenticator</md-filled-button>
+    <p id="totp-msg" class="muted"></p>
+    <h3 style="margin-top:28px">Recovery codes</h3>
+    <p class="muted">8 one-time codes to recover your account if you lose your authenticator app. Generating new ones invalidates the old ones.</p>
+    <md-outlined-text-field id="rec-code" class="field" label="Authenticator or recovery code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
+    <md-filled-button onclick="doRecoveryRegen()"><md-icon slot="icon">key</md-icon>Generate new recovery codes</md-filled-button>
+    <p id="rec-msg" class="muted"></p>
   </div>
   <div id="paneNotif" style="display:none">
     <h3>Upload alerts</h3>
@@ -104,11 +109,11 @@
     <h3 style="margin-top:20px">Theme</h3>
     <p class="muted">Auto follows your browser. Pick one to override it.</p>
     <div class="row">
-      <select id="themeSel" class="themesel" aria-label="Theme">
-        <option value="auto">Auto (browser)</option>
-        <option value="dark">Dark</option>
-        <option value="light">White</option>
-      </select>
+      <md-outlined-select id="themeSel" class="field" label="Theme" aria-label="Theme">
+        <md-select-option value="auto" selected><div slot="headline">Auto (browser)</div></md-select-option>
+        <md-select-option value="dark"><div slot="headline">Dark</div></md-select-option>
+        <md-select-option value="light"><div slot="headline">White</div></md-select-option>
+      </md-outlined-select>
     </div>
   </div>
   <div id="paneAbout" style="display:none">
@@ -162,7 +167,7 @@
 </script>
 
 
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 <script>
 {
 async function initSettings() {
@@ -172,6 +177,10 @@ async function initSettings() {
   document.getElementById('sinfo').textContent = 'Member since ' + fmtDate(u.since) + ' (' + fmtAge(u.since) + ')';
   document.getElementById('spic').innerHTML = avatarHtml(u.avatar, 'pfp-lg');
   document.getElementById('sw-notif').selected = u.notify_uploads !== false;
+  const ts = document.getElementById('totp-status');
+  if (ts) ts.textContent = u.totp_enabled
+    ? ('Enabled. ' + (u.recovery_codes_left || 0) + ' recovery codes left.')
+    : 'Not set up yet. Scan the QR code to add it to your authenticator app and confirm a code.';
   document.getElementById('themeSel').value = themePref();
   const tsel = document.getElementById('themeSel');
   if (!tsel.dataset.bound) {
@@ -201,8 +210,10 @@ async function initSettings() {
   }
 }
 function selectSetPane(id, push) {
-  document.querySelectorAll('#setNav .setnavbtn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.pane === id);
+  document.querySelectorAll('#setNav .setnavitem').forEach((b) => {
+    const on = b.dataset.pane === id;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
   ['paneAccount', 'panePassword', 'paneNotif', 'paneFx', 'paneAbout'].forEach((pid) => {
     document.getElementById(pid).style.display = pid === id ? '' : 'none';
@@ -215,7 +226,7 @@ function selectSetPane(id, push) {
     } catch {}
   }
 }
-document.querySelectorAll('#setNav .setnavbtn').forEach((b) => {
+document.querySelectorAll('#setNav .setnavitem').forEach((b) => {
   b.addEventListener('click', () => selectSetPane(b.dataset.pane, true));
 });
 (function() {
@@ -262,10 +273,34 @@ async function uploadPfp() {
   document.getElementById('spic').innerHTML = avatarHtml(u.avatar, 'pfp-lg');
   refreshAuth();
 }
+async function doTotpSetup() {
+  const cur = (document.getElementById('totp-cur').value || '').trim();
+  const msg = document.getElementById('totp-msg');
+  msg.textContent = '';
+  const r = await fetch('/api/auth/totp/setup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    credentials: 'include', body: JSON.stringify({ code: cur }),
+  });
+  const j = await r.json();
+  if (!r.ok) { msg.textContent = j.error || 'Failed'; return; }
+  showTotpSetupOverlay(j, { onDone: () => { msg.textContent = 'Authenticator set up.'; initSettings(); } });
+}
+async function doRecoveryRegen() {
+  const code = document.getElementById('rec-code').value.trim();
+  const msg = document.getElementById('rec-msg');
+  const r = await fetch('/api/auth/recovery/regenerate', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    credentials: 'include', body: JSON.stringify({ code }),
+  });
+  const j = await r.json();
+  if (!r.ok) { msg.textContent = j.error || 'Failed'; return; }
+  msg.textContent = '';
+  showTotpSetupOverlay({ recovery_codes: j.recovery_codes }, { onDone: () => { msg.textContent = 'New recovery codes generated.'; initSettings(); } });
+}
 initSettings();
 hideBoot();
 
-Object.assign(window, { uploadPfp, doRename, saveNotif });
+Object.assign(window, { uploadPfp, doRename, saveNotif, doTotpSetup, doRecoveryRegen });
 }
 </script>
 </body>

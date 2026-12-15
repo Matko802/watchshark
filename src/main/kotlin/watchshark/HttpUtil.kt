@@ -52,15 +52,19 @@ object HttpUtil {
     }
 
     fun clientIp(ctx: Context): String {
-        val fwd = ctx.header("X-Forwarded-For") ?: ""
-        if (fwd.isNotEmpty()) {
-            val i = fwd.indexOf(',')
-            val first = if (i >= 0) fwd.substring(0, i) else fwd
-            val ip = first.trim()
-            if (ip.isNotEmpty()) return ip
-        }
         val remote = ctx.req().remoteAddr ?: return "unknown"
-        return remote
+        val host = when {
+            remote.startsWith("[") -> remote.substringAfter('[').substringBefore(']')
+            remote.count { it == ':' } == 1 -> remote.substringBeforeLast(':')
+            else -> remote
+        }
+        val trustedProxy = host == "127.0.0.1" || host == "::1" ||
+            host.startsWith("10.") || host.startsWith("192.168.") ||
+            Regex("^172\\.(1[6-9]|2[0-9]|3[01])\\.").containsMatchIn(host)
+        if (!trustedProxy) return host
+        val fwd = ctx.header("X-Forwarded-For") ?: ""
+        val last = fwd.split(',').lastOrNull()?.trim().orEmpty()
+        return if (last.isNotEmpty()) last else host
     }
 
     fun cleanName(nm: String): Boolean {

@@ -4,6 +4,7 @@ build/
 target/
 /data/
 node_modules/
+.env
 android/release.keystore
 android/local.properties
 *.jks

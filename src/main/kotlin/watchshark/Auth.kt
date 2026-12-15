@@ -9,6 +9,9 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.registerKotlinModule
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 
 object Auth {
     val json = ObjectMapper().registerKotlinModule()
@@ -115,26 +118,144 @@ object Auth {
         return true
     }
 
-    fun validEmail(e: String): Boolean {
-        if (e.length > 120 || e.contains(" ")) return false
-        val a = e.indexOf('@')
-        if (a <= 0) return false
-        return e.substring(a).contains(".")
+    private const val b32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+    private const val recoveryAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    fun base32Encode(data: ByteArray): String {
+        val sb = StringBuilder()
+        var buffer = 0
+        var bits = 0
+        for (b in data) {
+            buffer = (buffer shl 8) or (b.toInt() and 0xFF)
+            bits += 8
+            while (bits >= 5) {
+                bits -= 5
+                sb.append(b32Alphabet[(buffer shr bits) and 31])
+            }
+        }
+        if (bits > 0) sb.append(b32Alphabet[(buffer shl (5 - bits)) and 31])
+        return sb.toString()
+    }
+
+    fun base32Decode(s: String): ByteArray? {
+        val clean = s.uppercase().filter { it in b32Alphabet }
+        if (clean.isEmpty()) return null
+        val out = ArrayList<Byte>()
+        var buffer = 0
+        var bits = 0
+        for (c in clean) {
+            val v = b32Alphabet.indexOf(c)
+            if (v < 0) return null
+            buffer = (buffer shl 5) or v
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                out.add(((buffer shr bits) and 0xFF).toByte())
+            }
+        }
+        return out.toByteArray()
+    }
+
+    fun totpSecret(): String {
+        val b = ByteArray(20)
+        rng.nextBytes(b)
+        return base32Encode(b)
+    }
+
+    fun totpCode(secret: String, step: Long): String {
+        val key = base32Decode(secret) ?: return ""
+        val msg = ByteArray(8)
+        var t = step
+        for (i in 7 downTo 0) {
+            msg[i] = (t and 0xFF).toByte()
+            t = t ushr 8
+        }
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(key, "HmacSHA1"))
+        val h = mac.doFinal(msg)
+        val off = h[h.size - 1].toInt() and 0x0F
+        val code = ((h[off].toInt() and 0x7F) shl 24) or
+            ((h[off + 1].toInt() and 0xFF) shl 16) or
+            ((h[off + 2].toInt() and 0xFF) shl 8) or
+            (h[off + 3].toInt() and 0xFF)
+        return (code % 1000000).toString().padStart(6, '0')
+    }
+
+    fun verifyTotp(secret: String, code: String): Boolean {
+        val c = code.trim().filter { it.isDigit() }
+        if (c.length != 6 || secret.isEmpty()) return false
+        val step = System.currentTimeMillis() / 30000L
+        for (d in -1L..1L) {
+            val want = totpCode(secret, step + d)
+            if (want.isNotEmpty() && MessageDigest.isEqual(want.toByteArray(), c.toByteArray())) return true
+        }
+        return false
+    }
+
+    fun recoveryCode(): String {
+        val b = ByteArray(8)
+        rng.nextBytes(b)
+        val sb = StringBuilder()
+        for (i in 0 until 8) {
+            if (i == 4) sb.append('-')
+            sb.append(recoveryAlphabet[(b[i].toInt() and 0xFF) % recoveryAlphabet.length])
+        }
+        return sb.toString()
+    }
+
+    fun normalizeRecovery(code: String): String =
+        code.uppercase().filter { it in recoveryAlphabet }
+
+    fun recoveryHash(code: String): String {
+        val norm = normalizeRecovery(code)
+        val d = MessageDigest.getInstance("SHA-256").digest(norm.toByteArray())
+        val sb = StringBuilder()
+        for (x in d) sb.append(String.format("%02x", x.toInt() and 0xFF))
+        return sb.toString()
+    }
+
+    fun totpUri(username: String, secret: String): String {
+        return "otpauth://totp/WatchShark:$username?secret=$secret&issuer=WatchShark&algorithm=SHA1&digits=6&period=30"
+    }
+
+    fun qrSvg(text: String): String {
+        return try {
+            val hints = mapOf(EncodeHintType.MARGIN to 2, EncodeHintType.CHARACTER_SET to "UTF-8")
+            val m = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, hints)
+            val w = m.width
+            val h = m.height
+            val sb = StringBuilder()
+            sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $w $h\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"Authenticator QR code\">")
+            sb.append("<rect width=\"$w\" height=\"$h\" fill=\"#fff\"/>")
+            sb.append("<path fill=\"#000\" d=\"")
+            for (y in 0 until h) {
+                var x = 0
+                while (x < w) {
+                    if (m.get(x, y)) {
+                        val start = x
+                        while (x < w && m.get(x, y)) x++
+                        sb.append("M$start ${y}h${x - start}v1h-${x - start}z")
+                    } else {
+                        x++
+                    }
+                }
+            }
+            sb.append("\"/></svg>")
+            sb.toString()
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     fun isAdmin(uid: Long, username: String): Boolean {
         val lu = username.lowercase()
         if (Config.adminUser.isNotEmpty() && lu == Config.adminUser) return true
         synchronized(Db.lock) {
-            Db.conn.prepareStatement("SELECT role,email FROM users WHERE id=?").use { ps ->
+            Db.conn.prepareStatement("SELECT role FROM users WHERE id=?").use { ps ->
                 ps.setLong(1, uid)
                 ps.executeQuery().use { rs ->
                     if (!rs.next()) return false
-                    val role = rs.getString("role")
-                    if (role == "admin") return true
-                    val email = rs.getString("email") ?: ""
-                    if (Config.adminUser.isNotEmpty() && email.lowercase() == Config.adminUser) return true
-                    return false
+                    return rs.getString("role") == "admin"
                 }
             }
         }

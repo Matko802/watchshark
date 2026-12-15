@@ -6,13 +6,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
@@ -27,10 +25,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -313,6 +314,10 @@ fun WatchSharkApp(
             } catch (_: Exception) {
             }
             try {
+                if (AppNavigator.nestedBackHandler?.invoke() == true) return
+            } catch (_: Exception) {
+            }
+            try {
                 if (nav.popBackStack()) return
             } catch (_: Exception) {
             }
@@ -472,12 +477,15 @@ fun WatchSharkApp(
                     modifier = Modifier.weight(1f).then(
                         if (collapsibleRoute) Modifier.nestedScroll(barNested) else Modifier
                     ),
+                    contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                    ),
                     topBar = {
                         if (!route.startsWith("auth")) {
                             AnimatedVisibility(
                                 visible = topBarShown,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + slideOutVertically { -it } + fadeOut(),
+                                enter = AppMotion.topBarEnter(),
+                                exit = AppMotion.topBarExit(),
                                 label = "topBarHide",
                             ) {
                             TopAppBar(

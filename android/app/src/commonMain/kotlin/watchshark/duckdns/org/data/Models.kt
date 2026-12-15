@@ -32,6 +32,7 @@ data class MeUser(
     val avatar: String? = null,
     val admin: Boolean = false,
     @SerialName("notify_uploads") val notify_uploads: Boolean = false,
+    @SerialName("totp_enabled") val totp_enabled: Boolean = false,
     val banned: Boolean = false,
     @SerialName("ban_days_left") val ban_days_left: Double = 0.0,
     @SerialName("ban_reason") val ban_reason: String? = null,

@@ -6,7 +6,7 @@
 <title>Watch — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -23,7 +23,7 @@
   <span id="bellSlot" data-auth="in" style="display:none"></span>
   <md-icon-button data-auth="in" href="/settings" aria-label="Settings" style="display:none"><md-icon>settings</md-icon></md-icon-button>
   <md-text-button data-admin href="/admin" style="display:none">Admin</md-text-button>
-  <a class="createcircle" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></a>
+  <md-filled-icon-button class="topcreate" data-auth="in" href="/upload" style="display:none" aria-label="Create"><md-icon>add</md-icon></md-filled-icon-button>
   <span id="whoami"></span>
   <md-filled-button data-auth="out" onclick="openAuth('login')" style="display:none">Sign in</md-filled-button>
 </header>
@@ -42,11 +42,10 @@
     </div>
   </div>
   <aside class="watchrail" id="rail" style="display:none">
-    <div class="segtabs" id="upnextTabs" role="tablist" aria-label="More videos">
-      <span class="segind"></span>
-      <button class="segbtn on" data-tab="new">Latest</button>
-      <button class="segbtn" data-tab="pop">Trending</button>
-    </div>
+    <md-tabs id="upnextTabs" aria-label="More videos">
+      <md-primary-tab data-tab="new" active>Latest</md-primary-tab>
+      <md-primary-tab data-tab="pop">Trending</md-primary-tab>
+    </md-tabs>
     <div id="upnext"></div>
   </aside>
 </main>
@@ -54,33 +53,18 @@
   <div slot="headline">Login required</div>
   <div slot="content">
     <form id="loginPane" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)">
-      <div class="nfield">
-        <label for="login-id">Email</label>
-        <input placeholder=" " id="login-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="login-pw">Password</label>
-        <input placeholder=" " id="login-pw" name="password" type="password" autocomplete="current-password" required>
+      <md-outlined-text-field id="login-id" class="field" label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+      <md-outlined-text-field id="login-pw" class="field" label="Password" name="password" type="password" autocomplete="current-password" required></md-outlined-text-field>
+      <div id="login-code-wrap" style="display:none">
+        <md-outlined-text-field id="login-code" class="field" label="Authenticator or recovery code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
       </div>
       <div class="auth-row"><md-text-button onclick="location.href='/forgot'">Forgot password?</md-text-button></div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
     </form>
     <form id="signupPane" method="post" action="/api/auth/signup" onsubmit="return submitSignup(event)" style="display:none">
-      <div class="nfield">
-        <label for="su-name">Handle (a-z, 0-9, _)</label>
-        <input placeholder=" " id="su-name" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required>
-      </div>
-      <div class="nfield">
-        <label for="su-email">Email</label>
-        <input placeholder=" " id="su-email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="su-pw">Password (6+ chars)</label>
-        <input placeholder=" " id="su-pw" name="password" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
+      <md-outlined-text-field id="su-name" class="field" label="Handle (a-z, 0-9, _)" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></md-outlined-text-field>
+      <md-outlined-text-field id="su-pw" class="field" label="Password (6+ chars)" name="password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
     </form>
-    <p id="auth-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="auth-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button id="auth-switch" onclick="toggleAuth()">Create account</md-text-button>
@@ -93,7 +77,7 @@
   <div slot="content">
     <p class="muted" id="delSub"></p>
     <md-outlined-text-field id="delReason" label="Reason (sent to the owner)" class="field"></md-outlined-text-field>
-    <p id="del-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="del-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button onclick="closeDelDialog()">Cancel</md-text-button>
@@ -103,31 +87,19 @@
 <md-dialog id="editDialog">
   <div slot="headline">Edit video</div>
   <div slot="content">
-    <div class="nfield">
-      <label for="edTitle">Title</label>
-      <input placeholder=" " id="edTitle" type="text" maxlength="120" required>
-    </div>
-    <div class="nfield">
-      <label for="edDesc">Description</label>
-      <textarea placeholder=" " id="edDesc" rows="4"></textarea>
-    </div>
+    <md-outlined-text-field id="edTitle" class="field" label="Title" maxlength="120" required></md-outlined-text-field>
+    <md-outlined-text-field id="edDesc" class="field" label="Description" type="textarea" rows="4"></md-outlined-text-field>
     <div class="row">
       <md-filled-tonal-button onclick="document.getElementById('edThumb').click()"><md-icon slot="icon">image</md-icon>Thumbnail</md-filled-tonal-button>
       <img id="edThumbPrev" style="display:none;width:128px;aspect-ratio:16/9;object-fit:cover;border-radius:8px" alt="">
     </div>
     <input type="file" id="edThumb" accept="image/*" hidden>
-    <div class="edrow">
-      <label class="edlabel" for="edVis">Visibility</label>
-      <select id="edVis" class="themesel" style="width:100%">
-        <option value="public">Public — everyone can see it</option>
-        <option value="private">Private — only people with the share link</option>
-      </select>
-    </div>
+    <md-outlined-select id="edVis" class="field" label="Visibility">
+      <md-select-option value="public"><div slot="headline">Public — everyone can see it</div></md-select-option>
+      <md-select-option value="private"><div slot="headline">Private — only people with the share link</div></md-select-option>
+    </md-outlined-select>
     <div id="edShareRow" style="display:none">
-      <div class="nfield">
-        <label for="edShare">Share link (anyone with it can watch)</label>
-        <input placeholder=" " id="edShare" readonly>
-      </div>
+      <md-outlined-text-field id="edShare" class="field" label="Share link (anyone with it can watch)" readonly></md-outlined-text-field>
       <div class="row">
         <md-filled-tonal-button id="copyShareBtn"><md-icon slot="icon">content_copy</md-icon>Copy link</md-filled-tonal-button>
         <md-text-button id="regenShareBtn"><md-icon slot="icon">refresh</md-icon>New link</md-text-button>
@@ -135,14 +107,14 @@
       <p class="muted" style="font-size:13px;margin:4px 0 0">The link contains a random key, so nobody can find this video by guessing IDs.</p>
     </div>
     <md-outlined-button id="edDelete" style="display:none;color:var(--md-sys-color-error)"><md-icon slot="icon">delete</md-icon>Delete video</md-outlined-button>
-    <p id="edit-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="edit-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button onclick="closeEditDialog()">Cancel</md-text-button>
     <md-filled-button onclick="saveEdit()">Save</md-filled-button>
   </div>
 </md-dialog>
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 <script>
 {
 window.__boot = function() {
@@ -220,7 +192,7 @@ async function init() {
       <md-outlined-button id="editBtn" style="display:none"><md-icon slot="icon">edit</md-icon><span>Edit</span></md-outlined-button>
     </div>
     <p class="muted" style="white-space:pre-wrap">${esc(VID.description)}</p>
-    ${priv && VID.share_token ? `<p class="muted sharehint">Only people with this link can watch: <input readonly class="shareinp" id="shareLink" value="${esc(shareUrl())}"><md-text-button id="copyWatchBtn">Copy</md-text-button></p>` : ''}`;
+    ${priv && VID.share_token ? `<div class="sharehint"><span class="muted">Only people with this link can watch:</span><md-outlined-text-field id="shareLink" class="field" label="Share link" readonly value="${esc(shareUrl())}"></md-outlined-text-field><md-text-button id="copyWatchBtn">Copy</md-text-button></div>` : ''}`;
   if (priv && VID.share_token) {
     document.getElementById('copyWatchBtn').addEventListener('click', copyWatchLink);
   }
@@ -374,8 +346,9 @@ function copyWatchLink() {
   if (!inp) return;
   const btn = document.getElementById('copyWatchBtn');
   const done = () => { if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { if (btn) btn.textContent = 'Copy'; }, 1600); } };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done).catch(() => { inp.select(); document.execCommand('copy'); done(); });
-  else { inp.select(); document.execCommand('copy'); done(); }
+  const val = inp.value || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(val).then(done).catch(() => { copyText(val).then(done); });
+  else copyText(val).then(done);
 }
 function procLabel(v) {
   const st = v.stage || 'analyzing';
@@ -419,8 +392,9 @@ function copyShare() {
   if (!inp) return;
   const btn = document.getElementById('copyShareBtn');
   const done = () => { if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { if (btn) btn.textContent = 'Copy link'; }, 1600); } };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done).catch(() => { inp.select(); document.execCommand('copy'); done(); });
-  else { inp.select(); document.execCommand('copy'); done(); }
+  const val = inp.value || '';
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(val).then(done).catch(() => { copyText(val).then(done); });
+  else copyText(val).then(done);
 }
 async function regenShare() {
   const fd = new FormData();

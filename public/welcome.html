@@ -6,7 +6,7 @@
 <title>Welcome — WatchShark</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <script>try{var t=localStorage.getItem('ws_theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'}document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="stylesheet" href="/styles.css?v=44">
+<link rel="stylesheet" href="/styles.css?v=45">
 <link rel="preload" href="/vendor/fonts/f1.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/vendor/fonts/f0.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/vendor/fonts.css" rel="stylesheet">
@@ -43,10 +43,7 @@
     <div class="wstep" id="stepName">
       <h2>Hello! 👋</h2>
       <p>What should we call you?</p>
-      <div class="nfield">
-        <label for="wName">Your name</label>
-        <input placeholder=" " id="wName" type="text" maxlength="30" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false">
-      </div>
+      <md-outlined-text-field id="wName" class="field" label="Your name" maxlength="30" autocomplete="nickname" autocapitalize="none" autocorrect="off" spellcheck="false"></md-outlined-text-field>
       <div class="wactions">
         <md-filled-button id="wContinue"><md-icon slot="icon">arrow_forward</md-icon>Continue</md-filled-button>
         <md-text-button id="wAnon">Continue anonymously</md-text-button>
@@ -54,19 +51,9 @@
     </div>
     <div class="wstep" id="stepPw" style="display:none">
       <h2>Nice to meet you, <span id="wHello">friend</span>!</h2>
-      <p>Let's set up your password. Pick a handle and add your email so you can log in again later.</p>
-      <div class="nfield">
-        <label for="su-name">Handle (a-z, 0-9, _)</label>
-        <input placeholder=" " id="su-name" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required>
-      </div>
-      <div class="nfield">
-        <label for="su-email">Email</label>
-        <input placeholder=" " id="su-email" name="email" type="email" autocomplete="email" required>
-      </div>
-      <div class="nfield">
-        <label for="su-pw">Password (6+ chars)</label>
-        <input placeholder=" " id="su-pw" name="password" type="password" autocomplete="new-password" minlength="6" required>
-      </div>
+      <p>Pick a username and password, then set up an authenticator app with a QR code to keep your account secure.</p>
+      <md-outlined-text-field id="su-name" class="field" label="Handle (a-z, 0-9, _)" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="3" maxlength="30" required></md-outlined-text-field>
+      <md-outlined-text-field id="su-pw" class="field" label="Password (6+ chars)" name="password" type="password" autocomplete="new-password" minlength="6" required></md-outlined-text-field>
       <div class="wactions">
         <md-filled-button id="wCreate"><md-icon slot="icon">person_add</md-icon>Create account</md-filled-button>
         <md-text-button id="wBack">Back</md-text-button>
@@ -89,22 +76,18 @@
   <div slot="headline">Welcome to WatchShark</div>
   <div slot="content">
     <form id="loginPane" method="post" action="/api/auth/login" onsubmit="return submitLogin(event)">
-      <div class="nfield">
-        <label for="login-id">Email</label>
-        <input placeholder=" " id="login-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-      </div>
-      <div class="nfield">
-        <label for="login-pw">Password</label>
-        <input placeholder=" " id="login-pw" name="password" type="password" autocomplete="current-password" required>
+      <md-outlined-text-field id="login-id" class="field" label="Username" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></md-outlined-text-field>
+      <md-outlined-text-field id="login-pw" class="field" label="Password" name="password" type="password" autocomplete="current-password" required></md-outlined-text-field>
+      <div id="login-code-wrap" style="display:none">
+        <md-outlined-text-field id="login-code" class="field" label="Authenticator or recovery code" name="code" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false"></md-outlined-text-field>
       </div>
       <div class="auth-row"><md-text-button onclick="location.href='/forgot'">Forgot password?</md-text-button></div>
-      <button type="submit" tabindex="-1" aria-hidden="true" style="position:fixed;top:0;left:0;width:8px;height:8px;opacity:.01;pointer-events:none;border:0;padding:0"></button>
     </form>
     <div id="signupPane" style="display:none">
       <p class="muted">Setting up takes under a minute — use the steps on this page.</p>
       <md-filled-tonal-button id="wFromDialog"><md-icon slot="icon">person_add</md-icon>Set up my account</md-filled-tonal-button>
     </div>
-    <p id="auth-err" style="color:var(--md-sys-color-error)"></p>
+    <p id="auth-err" class="form-error"></p>
   </div>
   <div slot="actions">
     <md-text-button id="auth-switch" onclick="toggleAuth()">Create account</md-text-button>
@@ -144,7 +127,7 @@
 })();
 </script>
 
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=33"></script>
 <script>
 {
 window.__boot = function() {
@@ -200,7 +183,6 @@ window.__boot = function() {
     err.textContent = '';
     const body = {
       username: document.getElementById('su-name').value,
-      email: document.getElementById('su-email').value,
       password: document.getElementById('su-pw').value,
     };
     const r = await fetch('/api/auth/signup', {
@@ -209,6 +191,11 @@ window.__boot = function() {
     });
     const j = await r.json();
     if (!r.ok) { err.textContent = j.error || 'Signup failed'; return; }
+    if (j.totp_secret) {
+      try { document.getElementById('authDialog').close(); } catch {}
+      showTotpSetupOverlay(j, { onDone: done });
+      return;
+    }
     done();
   });
   function fmtSize(n) {
